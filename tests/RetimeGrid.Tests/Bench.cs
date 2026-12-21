@@ -48,4 +48,55 @@ public sealed class Bench(ITestOutputHelper output)
             output.WriteLine($"   seek to key + 59: {watch.Elapsed.TotalMilliseconds:0.0} ms");
         }
     }
+
+    [Theory]
+    [InlineData(DecodeMode.HardwareFirst)]
+    [InlineData(DecodeMode.SoftwareOnly)]
+    public void Preview_latency(DecodeMode mode)
+    {
+        if (Environment.GetEnvironmentVariable("RETIMEGRID_BENCH") is not { Length: > 0 } path) return;
+        var source = MediaProbe.Open(path);
+        using var server = new FrameServer(source, mode);
+
+        (double Any, double Exact) Wait(int frame)
+        {
+            var watch = Stopwatch.StartNew();
+            server.Request(frame);
+            double any = -1;
+            while (true)
+            {
+                using var picture = server.Get(out bool exact);
+                if (picture is not null && any < 0 && Math.Abs(picture.Index - frame) < 120) any = watch.Elapsed.TotalMilliseconds;
+                if (exact) return (any, watch.Elapsed.TotalMilliseconds);
+                Thread.SpinWait(200);
+            }
+        }
+
+        Wait(100);
+        var random = new Random(1);
+        var jumps = Enumerable.Range(0, 30).Select(_ =>
+        {
+            Thread.Sleep(120);
+            return Wait(random.Next(source.FrameCount));
+        }).ToList();
+        output.WriteLine($"{mode}: random jump: first picture median {jumps.Select(j => j.Any).Order().ElementAt(15):0} ms, exact median {jumps.Select(j => j.Exact).Order().ElementAt(15):0} ms, worst {jumps.Max(j => j.Exact):0} ms");
+
+        foreach (int direction in new[] { 1, -1 })
+        {
+            int at = source.FrameCount / 2;
+            Wait(at);
+            Wait(at += direction);
+            Thread.Sleep(400);
+            var steps = new List<double>();
+            for (int i = 0; i < 300; i++)
+            {
+                at += direction;
+                steps.Add(Wait(at).Exact);
+                Thread.Sleep(33);
+            }
+
+            steps.Sort();
+            output.WriteLine($"{mode}: holding {(direction > 0 ? "Right" : "Left")} at 30 steps a second: median {steps[150]:0.00} ms, 99% {steps[296]:0.0} ms, worst {steps[299]:0.0} ms");
+        }
+    }
 }

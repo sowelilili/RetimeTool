@@ -4,9 +4,10 @@ using Xunit.Abstractions;
 
 namespace RetimeGrid.Tests;
 
-[Collection(MediaCollection.Name)]
-public sealed class DecoderTests(TestMedia media, ITestOutputHelper output)
+public sealed class DecoderTests(SharedMedia shared, ITestOutputHelper output) : IClassFixture<SharedMedia>
 {
+    private readonly TestMedia media = shared.Media;
+
     [Fact]
     public void Every_frame_is_listed_with_its_own_time()
     {

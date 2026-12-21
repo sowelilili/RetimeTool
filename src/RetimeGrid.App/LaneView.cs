@@ -115,6 +115,7 @@ public sealed class LaneView(AppState state) : IDisposable
         if (made == _madeFor) return;
         _madeFor = made;
 
+        bool opened = Timeline is null;
         double before = Timeline?.Seconds ?? 0;
         Timeline = LaneTimeline.Of(Lane, state.Library.Open);
         Timing = LaneTiming.Of(Lane, state.Library.Open);
@@ -136,7 +137,8 @@ public sealed class LaneView(AppState state) : IDisposable
             MarkFrom = null;
         }
 
-        Place = Timeline.Clamp(Place);
+        // A project opens on the first frame of each run rather than of each file.
+        Place = opened ? Timeline.Kept().Select(k => k.From).FirstOrDefault() : Timeline.Clamp(Place);
     }
 
     private void ShowPicture(LaneTimeline timeline)

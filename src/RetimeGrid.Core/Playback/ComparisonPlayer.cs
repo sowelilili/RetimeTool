@@ -42,6 +42,9 @@ public sealed class ComparisonPlayer : IDisposable
 
     public string? Error { get; private set; }
 
+    /// <summary>Frames handed over so far, and how often the drawing fell so far behind that it had to jump.</summary>
+    public (long Shown, int Jumps) Statistics { get; private set; }
+
     /// <summary>The output frame that is due.</summary>
     public long Position => _position;
 
@@ -111,6 +114,7 @@ public sealed class ComparisonPlayer : IDisposable
                 // instead, far enough that the new start is ready when its time comes.
                 if (_restart is null && _drawn.Count > 0 && _drawn.Last().Key < due - _plan.Rate.ToDouble())
                 {
+                    Statistics = Statistics with { Jumps = Statistics.Jumps + 1 };
                     _restart = Math.Min(due + (long)(_plan.Rate.ToDouble() / 2), _plan.TotalFrames - 1);
                     Monitor.PulseAll(_gate);
                 }
@@ -128,6 +132,7 @@ public sealed class ComparisonPlayer : IDisposable
 
             if (best < 0 || best == shown) return;
             show(_drawn[best]);
+            Statistics = Statistics with { Shown = Statistics.Shown + 1 };
             shown = best;
         }
     }

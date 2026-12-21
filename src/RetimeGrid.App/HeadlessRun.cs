@@ -24,8 +24,18 @@ public sealed class HeadlessRun
     /// <summary>What to open once the videos are: comparison, export, import, settings, crop or drop.</summary>
     public string? Show { get; init; }
 
+    public InputScript? Script { get; init; }
+
+    /// <summary>What the comparison had shown when it was last looked at.</summary>
+    public string Comparison { get; private set; } = "none";
+
     public void Tick(AppState state, double elapsed)
     {
+        if (state.Comparison is { } playing)
+        {
+            Comparison = $"at {playing.Position} of {playing.Plan.TotalFrames}, {playing.Statistics.Shown} shown, {playing.Statistics.Jumps} jumps, error {playing.Error ?? "none"}";
+        }
+
         if (!IsHeadless || state.Library.IsBusy || state.Lanes.Any(l => l.Opening.Count > 0)) return;
         if (!_placed)
         {
@@ -42,6 +52,7 @@ public sealed class HeadlessRun
 
         if (_shown || elapsed < ExitAfter * 0.3) return;
         _shown = true;
+        if (Script is not null) Script.Started = true;
         switch (Show)
         {
             case "comparison":

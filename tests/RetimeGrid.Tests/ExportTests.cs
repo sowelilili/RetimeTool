@@ -7,9 +7,10 @@ using Xunit.Abstractions;
 namespace RetimeGrid.Tests;
 
 /// <summary>Exports through the real ffmpeg, opens the file again and reads every cell of every frame.</summary>
-[Collection(MediaCollection.Name)]
-public sealed class ExportTests(TestMedia media, ITestOutputHelper output) : IDisposable
+public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : IClassFixture<SharedMedia>, IDisposable
 {
+    private readonly TestMedia media = shared.Media;
+
     private readonly string _folder = Directory.CreateTempSubdirectory("retimegrid-export-").FullName;
 
     private Exporter Exporter => new(Encoders.FindFfmpeg(null)!, Path.Combine(_folder, "work")) { Decode = DecodeMode.SoftwareOnly };

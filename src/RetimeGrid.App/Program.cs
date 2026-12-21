@@ -18,6 +18,7 @@ var open = new List<string>();
 (int, int)? size = null;
 Rational? at = null;
 bool overwrite = false;
+InputScript? script = null;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -51,6 +52,18 @@ for (int i = 0; i < args.Length; i++)
             string[] sides = args[++i].Split('x');
             if (sides.Length == 2 && int.TryParse(sides[0], out int w) && int.TryParse(sides[1], out int h)) size = (w, h);
             break;
+        case "--do" when i + 1 < args.Length:
+            try
+            {
+                script = InputScript.Parse(args[++i]);
+            }
+            catch (FormatException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 2;
+            }
+
+            break;
         case "--help" or "-h":
             Console.WriteLine("Retime Grid: retimes speedruns to the frame and compares up to four of them");
             Console.WriteLine("  <files>                 videos to load, or one .rgrid project");
@@ -62,6 +75,7 @@ for (int i = 0; i < args.Length; i++)
             Console.WriteLine("  --screenshot <file.png> with --exit-after, save the last frame");
             Console.WriteLine("  --show <what>           with --exit-after, open: comparison, play, export, import, settings, crop, drop");
             Console.WriteLine("  --at <time>             with --exit-after, put the playheads or the comparison there");
+            Console.WriteLine("  --do <actions>          with --exit-after, made-up input: \"key ctrl+Z; click 300 200; wheel 300 200 -1 shift\"");
             Console.WriteLine("  --size <w>x<h>          with --exit-after, the window's size");
             return 0;
         default:
@@ -87,18 +101,21 @@ var state = new AppState(settings, AppPaths.Root) { Silent = exitAfter > 0 };
 if (open.Count > 0) state.Drop(open.Select(Path.GetFullPath).ToList(), null);
 else if (exitAfter <= 0) state.RestoreSession();
 
-using var window = new AppWindow(state, new HeadlessRun { ExitAfter = exitAfter, Screenshot = screenshot, Show = show, At = at, Size = size });
+var headless = new HeadlessRun { ExitAfter = exitAfter, Screenshot = screenshot, Show = show, At = at, Size = size, Script = script };
+using var window = new AppWindow(state, headless);
 window.Run();
 if (window.Failure is { } failure) Console.Error.WriteLine($"Retime Grid exited on {failure.GetType().Name}: {failure.Message}");
-if (exitAfter > 0) Console.WriteLine(Summary(state));
+if (exitAfter > 0) Console.WriteLine($"{Summary(state)} comparison=[{headless.Comparison}]");
 return window.Failure is null ? 0 : 1;
 
 static string Summary(AppState state)
 {
+    static string Three(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     var lanes = state.Lanes.Where(l => !l.Lane.IsEmpty).Select(l =>
         $"[{l.Index + 1} \"{l.Lane.Label}\" time={(l.Timing is { } t ? TimeText.Format(t.Duration) : "?")} frames={l.Timing?.Frames} "
-        + $"place={l.Place} exact={l.WasExact}]");
-    return $"summary: data=\"{state.DataFolder}\" lanes={state.Lanes.Count(l => !l.Lane.IsEmpty)} {string.Join(" ", lanes)} "
+        + $"place={l.Place} exact={l.WasExact} pieces={l.Timing?.Segments.Count} crop={Three(l.Lane.Picture.Zoom)}/{Three(l.Lane.Picture.CenterX)}/{Three(l.Lane.Picture.CenterY)} "
+        + $"cropping={l.Cropping} view={Three(l.ViewStart)}+{Three(l.ViewSpan)} marked={(l.Selection is { } s ? $"{s.From}-{s.Until}" : "none")} muted={l.Lane.Muted}]");
+    return $"summary: data=\"{state.DataFolder}\" lanes={state.Lanes.Count(l => !l.Lane.IsEmpty)} {string.Join(" ", lanes)} focus={state.Focus + 1} "
            + $"notices=[{string.Join(" | ", state.Notices.Select(n => n.Text))}]";
 }
 

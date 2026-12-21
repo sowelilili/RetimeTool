@@ -385,8 +385,16 @@ public sealed class ImGuiController : IDisposable
         ImGui.NewFrame();
     }
 
+    /// <summary>Leaves the real mouse and keyboard to whoever is using them: for runs nobody sits in front of.</summary>
+    public bool IgnoreInput { get; init; }
+
+    public InputScript? Script { get; init; }
+
     private void UpdateInput(ImGuiIOPtr io)
     {
+        Script?.Play(io);
+        if (IgnoreInput) return;
+
         var mouse = _window.MouseState;
         io.AddMousePosEvent(mouse.X, mouse.Y);
         io.AddMouseButtonEvent(0, mouse[MouseButton.Left]);

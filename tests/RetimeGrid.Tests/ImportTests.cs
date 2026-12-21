@@ -87,16 +87,7 @@ public sealed class ImportTests : IDisposable
         Assert.Null(Downloader.ParseProgress("RGRID"));
     }
 
-    private static string FakeYtDlp
-    {
-        get
-        {
-            var folder = new DirectoryInfo(AppContext.BaseDirectory);
-            while (folder is not null && !Directory.Exists(Path.Combine(folder.FullName, "tests", "FakeYtDlp"))) folder = folder.Parent;
-            return Directory.GetFiles(Path.Combine(folder!.FullName, "tests", "FakeYtDlp", "bin"), "FakeYtDlp.exe", SearchOption.AllDirectories)
-                .MaxBy(File.GetLastWriteTimeUtc)!;
-        }
-    }
+    private static string FakeYtDlp => Built.Find("tests/FakeYtDlp", "FakeYtDlp.exe");
 
     [Fact]
     public void A_download_reports_progress_gives_the_file_and_is_not_repeated()

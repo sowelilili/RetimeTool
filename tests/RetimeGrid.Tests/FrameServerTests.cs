@@ -4,9 +4,10 @@ using Xunit.Abstractions;
 
 namespace RetimeGrid.Tests;
 
-[Collection(MediaCollection.Name)]
-public sealed class FrameServerTests(TestMedia media, ITestOutputHelper output)
+public sealed class FrameServerTests(SharedMedia shared, ITestOutputHelper output) : IClassFixture<SharedMedia>
 {
+    private readonly TestMedia media = shared.Media;
+
     private static VideoFrame Exact(FrameServer server)
     {
         var watch = Stopwatch.StartNew();

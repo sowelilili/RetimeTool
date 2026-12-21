@@ -366,13 +366,14 @@ public static class LanePanel
         }
 
         if (view.Place >= view.Timeline!.End) Note(draw, origin, size, "End of video", 0x9FD0FF);
-        else if (!view.Timeline.IsKept(view.Place) && view.Timing is { Segments.Count: > 0 } && !IsEndFrame(view)) Note(draw, origin, size, "Cut away", 0xFFB3A0);
         else if (IsEndFrame(view)) Note(draw, origin, size, "End frame: the time stops here", 0x9FD0FF);
+        else if (!view.Timeline.IsKept(view.Place)) Note(draw, origin, size, "Cut away", 0xFFB3A0);
 
         Gestures(state, view, hovered, active, size.X);
     }
 
-    private static bool IsEndFrame(LaneView view) => view.Timeline!.Kept().Any(k => k.Until == view.Place) && !view.Timeline.IsKept(view.Place);
+    /// <summary>The frame that marks the lane's end instant; it is not shown, but it is not cut out either.</summary>
+    private static bool IsEndFrame(LaneView view) => view.Timeline!.Kept().Select(k => k.Until).LastOrDefault(-1) == view.Place;
 
     private static void Note(ImDrawListPtr draw, Vector2 origin, Vector2 size, string text, int colour)
     {

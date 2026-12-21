@@ -157,14 +157,24 @@ public sealed class TestMedia : IDisposable
         {
             Directory.Delete(Folder, recursive: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
 }
 
-[CollectionDefinition(Name)]
-public sealed class MediaCollection : ICollectionFixture<TestMedia>
+/// <summary>
+/// The test videos, made once for the whole run and used by several classes at the same time: a
+/// collection would share them too, but would run its classes one after another.
+/// </summary>
+public sealed class SharedMedia
 {
-    public const string Name = "media";
+    private static readonly Lazy<TestMedia> Made = new(() =>
+    {
+        var media = new TestMedia();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => media.Dispose();
+        return media;
+    });
+
+    public TestMedia Media => Made.Value;
 }

@@ -107,7 +107,7 @@ public sealed class AppWindow : GameWindow
     protected override void OnLoad()
     {
         base.OnLoad();
-        _controller = new ImGuiController(this);
+        _controller = new ImGuiController(this) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
         GL.ClearColor(0.94f, 0.94f, 0.95f, 1f);
     }
 
@@ -127,8 +127,13 @@ public sealed class AppWindow : GameWindow
         base.OnRenderFrame(args);
         if (_controller is not { } controller) return;
 
+        // The display paces the loop. When it does not, because the window is minimised or the driver
+        // ignores vertical sync, an idle editor must not keep a whole core busy.
+        if (WindowState == WindowState.Minimized) Thread.Sleep(30);
+        else if (args.Time < 0.002) Thread.Sleep(2);
+
         _elapsed += args.Time;
-        bool last = _headless.IsHeadless && _elapsed >= _headless.ExitAfter;
+        bool last = _headless.IsHeadless && _elapsed >= _headless.ExitAfter && _headless.Script is not { Started: true, IsDone: false };
         try
         {
             _state.Tick(args.Time);
