@@ -305,8 +305,8 @@ public static class LanePanel
 
     public static void Copy(AppState state, LaneView view)
     {
-        if (view.Timing is null) return;
-        ImGui.SetClipboardText(view.RetimeText());
+        if (view.Timing is not { } timing) return;
+        ImGui.SetClipboardText(RetimeNote.Write(RenderPlan.Name(view.Lane, view.Index), timing));
         state.Toast(NoticeKind.Success, "Retime copied");
     }
 

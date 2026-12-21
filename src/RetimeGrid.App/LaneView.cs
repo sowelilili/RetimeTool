@@ -361,28 +361,6 @@ public sealed class LaneView(AppState state) : IDisposable
         Edit(at.Piece.Part, LaneEdits.Restore(Lane.Parts[at.Piece.Part], at.Piece.Source.PtsOf(at.Frame)), string.Empty);
     }
 
-    /// <summary>
-    /// What a moderator needs to check a retime: which frames, when they are in the video, at what
-    /// rate, and what it comes to.
-    /// </summary>
-    public string RetimeText()
-    {
-        if (Timing is not { } timing) return string.Empty;
-        var text = new System.Text.StringBuilder();
-        text.AppendLine($"{RenderPlan.Name(Lane, Index)}: {TimeText.Format(timing.Duration)}");
-        foreach (var segment in timing.Segments)
-        {
-            var source = segment.Source;
-            string rate = source.IsVariable ? $"variable rate, about {TimeText.Rate(source.Rate)} fps, timed by timestamps" : $"{TimeText.Rate(source.Rate)} fps";
-            string end = segment.Out >= source.FrameCount ? "end of video" : $"frame {segment.Out}";
-            text.AppendLine($"  {source.Name}: start {TimeText.Format(source.TimeOf(segment.In))} (frame {segment.In}), "
-                            + $"end {TimeText.Format(source.TimeOf(segment.Out))} ({end}), {segment.Frames} frames, {rate}"
-                            + (timing.Segments.Count > 1 ? $" = {TimeText.Format(segment.Length)}" : string.Empty));
-        }
-
-        return text.ToString().TrimEnd();
-    }
-
     public void Dispose()
     {
         WasExact = IsExact;

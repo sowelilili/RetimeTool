@@ -26,7 +26,7 @@ public static unsafe class MediaProbe
         if (!File.Exists(path)) throw new MediaException($"There is no file at {path}");
 
         bool tabled = IsWholeMp4(path);
-        AVFormatContext* format = OpenFormat(path);
+        AVFormatContext* format = OpenBare(path);
         try
         {
             FFmpegLibrary.Check(ffmpeg.avformat_find_stream_info(format, null), $"Reading {Path.GetFileName(path)}");
@@ -67,7 +67,22 @@ public static unsafe class MediaProbe
         }
     }
 
-    internal static AVFormatContext* OpenFormat(string path)
+    /// <param name="stream">
+    /// A stream that has to be there. Some formats, transport streams and Flash video among them, do
+    /// not name their streams at the beginning, and only looking into the file brings them out.
+    /// </param>
+    internal static AVFormatContext* OpenFormat(string path, int stream)
+    {
+        AVFormatContext* format = OpenBare(path);
+        if (stream < format->nb_streams && format->streams[stream]->codecpar->codec_id != AVCodecID.AV_CODEC_ID_NONE) return format;
+
+        ffmpeg.avformat_find_stream_info(format, null);
+        if (stream < format->nb_streams) return format;
+        ffmpeg.avformat_close_input(&format);
+        throw new MediaException($"{Path.GetFileName(path)} has changed since it was opened");
+    }
+
+    private static AVFormatContext* OpenBare(string path)
     {
         AVFormatContext* format = null;
         FFmpegLibrary.Check(ffmpeg.avformat_open_input(&format, Url(path), null, null), $"Opening {Path.GetFileName(path)}");
@@ -94,7 +109,7 @@ public static unsafe class MediaProbe
 
     private static Frames ListByReading(string path, int video, IProgress<double>? progress, CancellationToken cancel)
     {
-        AVFormatContext* format = OpenFormat(path);
+        AVFormatContext* format = OpenFormat(path, video);
         try
         {
             return Walk(format, video, new FileInfo(path).Length, progress, cancel);
@@ -134,6 +149,7 @@ public static unsafe class MediaProbe
     {
         var list = new List<(long Pts, bool Key, long Duration)>(1 << 16);
         long guess = Math.Max(1, FrameTicks(format->streams[video]));
+        int unstamped = 0;
         AVPacket* packet = ffmpeg.av_packet_alloc();
         try
         {
@@ -151,6 +167,7 @@ public static unsafe class MediaProbe
                 if (ffmpeg.av_read_frame(format, packet) < 0) break;
                 if (packet->stream_index != video || (packet->flags & ffmpeg.AV_PKT_FLAG_DISCARD) != 0) continue;
 
+                if (packet->pts == ffmpeg.AV_NOPTS_VALUE) unstamped++;
                 long pts = packet->pts != ffmpeg.AV_NOPTS_VALUE ? packet->pts
                     : packet->dts != ffmpeg.AV_NOPTS_VALUE ? packet->dts
                     : list.Count > 0 ? list[^1].Pts + guess : 0;
@@ -160,6 +177,15 @@ public static unsafe class MediaProbe
         finally
         {
             ffmpeg.av_packet_free(&packet);
+        }
+
+        // An AVI cannot say when a frame is shown, only in which order they are stored, and with
+        // B-frames those differ. Every player guesses, and a guess is a frame off somewhere: better
+        // no time than a wrong one.
+        if (unstamped > 2 + list.Count / 50)
+        {
+            throw new MediaException("This file does not say when each frame is shown, so it cannot be timed to the frame. "
+                                     + "Converting it to MP4 first helps (AVI files with B-frames are the usual case).");
         }
 
         // Packets come in decoding order; frames are shown in timestamp order.

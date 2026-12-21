@@ -46,8 +46,8 @@ public sealed unsafe class AudioReader : IDisposable
         _source = source;
         try
         {
-            _format = MediaProbe.OpenFormat(source.Path);
-            if (source.AudioStream >= _format->nb_streams || _format->streams[source.AudioStream]->codecpar->sample_rate == 0)
+            _format = MediaProbe.OpenFormat(source.Path, source.AudioStream);
+            if (_format->streams[source.AudioStream]->codecpar->sample_rate == 0)
             {
                 FFmpegLibrary.Check(ffmpeg.avformat_find_stream_info(_format, null), $"Reading {source.Name}");
             }

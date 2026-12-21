@@ -81,7 +81,7 @@ public sealed class AppState : IDisposable
 
     public ExportJob? Export { get; private set; }
 
-    /// <summary>No sound is played, for runs nobody is sitting in front of.</summary>
+    /// <summary>For runs nobody is sitting in front of: no sound is played, and the saved session is read but never written.</summary>
     public bool Silent { get; init; }
 
     public DecodeMode DecodeMode => Settings.HardwareDecoding ? DecodeMode.HardwareFirst : DecodeMode.SoftwareOnly;
@@ -405,6 +405,7 @@ public sealed class AppState : IDisposable
     private void Autosave()
     {
         _autosaved = _changed;
+        if (Silent) return;
         try
         {
             ProjectFile.Save(Session.Project, SessionPath);

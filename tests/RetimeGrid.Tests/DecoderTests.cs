@@ -67,6 +67,62 @@ public sealed class DecoderTests(SharedMedia shared, ITestOutputHelper output) :
         });
     }
 
+    /// <summary>The containers and codecs downloads and old recordings come in, sound included.</summary>
+    [Theory]
+    [InlineData("vp9.webm", "-c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus")]
+    [InlineData("av1.mp4", "-c:v libaom-av1 -usage realtime -cpu-used 8 -c:a aac")]
+    [InlineData("flash.flv", "-c:v libx264 -preset ultrafast -c:a aac")]
+    [InlineData("mpeg4.avi", "-c:v mpeg4 -c:a pcm_s16le")]
+    [InlineData("quicktime.mov", "-c:v libx264 -preset ultrafast -c:a pcm_s16le")]
+    [InlineData("name: with, 100% odd = signs' ü.mp4", "-c:v libx264 -preset ultrafast -c:a aac")]
+    public void Other_files_open_and_step_too(string name, string options)
+    {
+        name = name.Replace(':', '\uA789');
+        string folder = Directory.CreateTempSubdirectory("retimegrid-other-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, name);
+            TestMedia.Run($"-v error -y -f lavfi -i testsrc2=s=320x180:r=60:d=2 -f lavfi -i sine=d=2 -g 50 {options} \"{path}\"");
+            var source = MediaProbe.Open(path);
+            Assert.Equal((120, FrameRates.Fps60), (source.FrameCount, source.ConstantRate));
+            Assert.Equal(2, source.Duration);
+            foreach (var mode in new[] { DecodeMode.SoftwareOnly, DecodeMode.HardwareFirst })
+            {
+                using var decoder = new VideoDecoder(source, mode);
+                foreach (int n in new[] { 0, 119, 70, 69, 71, 1 })
+                {
+                    using var frame = decoder.DecodeOne(n);
+                    Assert.Equal(n, frame?.Index);
+                }
+            }
+
+            using var sound = new AudioReader(source);
+            var samples = new float[9600];
+            sound.Read((source.ClockOf(60) * AudioReader.Rate).Round(), samples);
+            Assert.True(samples.Max() > 0.03);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void What_is_not_a_video_is_refused_with_a_reason()
+    {
+        string path = Path.GetTempFileName();
+        File.WriteAllText(path, "not a video");
+        Assert.Contains(Path.GetFileName(path), Assert.Throws<MediaException>(() => MediaProbe.Open(path)).Message);
+        File.WriteAllText(path, string.Empty);
+        Assert.Throws<MediaException>(() => MediaProbe.Open(path));
+        // An AVI with B-frames has no times for its frames.
+        TestMedia.Run($"-v error -y -f lavfi -i testsrc2=s=320x180:r=60:d=1 -c:v mpeg4 -bf 2 -f avi \"{path}\"");
+        Assert.Contains("cannot be timed", Assert.Throws<MediaException>(() => MediaProbe.Open(path)).Message);
+
+        File.Delete(path);
+        Assert.Throws<MediaException>(() => MediaProbe.Open(path));
+    }
+
     private static void Check(VideoDecoder decoder, TestMedia.Clip clip, int n)
     {
         using var frame = decoder.DecodeOne(n);

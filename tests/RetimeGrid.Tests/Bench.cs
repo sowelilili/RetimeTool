@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using RetimeGrid.Core.Export;
 using RetimeGrid.Core.Media;
+using RetimeGrid.Core.Model;
+using RetimeGrid.Core.Playback;
 using Xunit.Abstractions;
 
 namespace RetimeGrid.Tests;
@@ -97,6 +100,31 @@ public sealed class Bench(ITestOutputHelper output)
 
             steps.Sort();
             output.WriteLine($"{mode}: holding {(direction > 0 ? "Right" : "Left")} at 30 steps a second: median {steps[150]:0.00} ms, 99% {steps[296]:0.0} ms, worst {steps[299]:0.0} ms");
+        }
+    }
+
+    /// <summary>Opens the real sound device, at volume zero, and compares its clock with the computer's.</summary>
+    [Fact]
+    public void Sound_clock()
+    {
+        if (Environment.GetEnvironmentVariable("RETIMEGRID_BENCH") is not { Length: > 0 } path) return;
+        var source = MediaProbe.Open(path);
+        var project = new Project().WithLane(0, new Lane { Parts = [source.NewPart()] });
+        var mixer = new AudioMixer(RenderPlan.Create(project, _ => source));
+        using var clock = new PlaybackClock(mixer) { Volume = 0 };
+        var watch = Stopwatch.StartNew();
+        while (clock.Elapsed == 0 && watch.Elapsed.TotalSeconds < 3) Thread.Sleep(1);
+        output.WriteLine($"heard after {watch.ElapsedMilliseconds} ms");
+        double begin = clock.Elapsed;
+        watch.Restart();
+        double last = begin;
+        for (int i = 0; i < 8; i++)
+        {
+            Thread.Sleep(250);
+            double now = clock.Elapsed;
+            Assert.True(now >= last);
+            last = now;
+            output.WriteLine($"{watch.Elapsed.TotalSeconds:0.000} s by the watch, {now - begin:0.000} s heard");
         }
     }
 }

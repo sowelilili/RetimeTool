@@ -61,6 +61,22 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     }
 
     [Fact]
+    public void The_last_session_comes_back_and_a_missing_file_is_only_missing()
+    {
+        var gone = Grid.Open(media.H264At30.Path).NewPart() with { Path = Path.Combine(_folder, "gone.mp4") };
+        var project = Grid.Project(Grid.Settings, Grid.Lane("kept", new Grid.Cut(media.H264At60, 120, 180)), new Lane { Label = "gone", Parts = [gone] });
+        string session = Path.Combine(_folder, "data", "session.rgrid");
+        ProjectFile.Save(project, session);
+        var written = File.GetLastWriteTimeUtc(session);
+
+        var (code, output) = Run("--exit-after", "1.5");
+        Assert.True(code == 0, output);
+        Assert.Contains("\"kept\" time=1.000 frames=60 place=120 exact=True", output);
+        Assert.Contains("\"gone\" time=?", output);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(session));
+    }
+
+    [Fact]
     public void A_project_is_exported_without_a_window()
     {
         var project = Grid.Project(Grid.Settings with { Height = 720 }, Grid.Lane("one", new Grid.Cut(media.H264At60, 10, 70)), Grid.Lane("two", new Grid.Cut(media.Variable, 0, 40)));

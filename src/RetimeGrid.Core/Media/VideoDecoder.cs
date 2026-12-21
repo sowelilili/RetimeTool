@@ -53,13 +53,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         _decoded = ffmpeg.av_frame_alloc();
         try
         {
-            _format = MediaProbe.OpenFormat(source.Path);
-            if (source.VideoStream >= _format->nb_streams)
-            {
-                // The headers of a transport stream do not name its streams; its packets do.
-                FFmpegLibrary.Check(ffmpeg.avformat_find_stream_info(_format, null), $"Reading {source.Name}");
-            }
-
+            _format = MediaProbe.OpenFormat(source.Path, source.VideoStream);
             for (int i = 0; i < _format->nb_streams; i++)
             {
                 if (i != source.VideoStream) _format->streams[i]->discard = AVDiscard.AVDISCARD_ALL;

@@ -99,7 +99,7 @@ if (export is not null) return ExportOnly(open, export, overwrite, settings);
 
 var state = new AppState(settings, AppPaths.Root) { Silent = exitAfter > 0 };
 if (open.Count > 0) state.Drop(open.Select(Path.GetFullPath).ToList(), null);
-else if (exitAfter <= 0) state.RestoreSession();
+else state.RestoreSession();
 
 var headless = new HeadlessRun { ExitAfter = exitAfter, Screenshot = screenshot, Show = show, At = at, Size = size, Script = script };
 using var window = new AppWindow(state, headless);

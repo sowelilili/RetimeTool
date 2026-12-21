@@ -135,6 +135,18 @@ public sealed class TimingTests
     }
 
     [Fact]
+    public void The_copied_retime_can_be_checked_by_hand()
+    {
+        var a = Source("run.mp4", R(1, 60), Enumerable.Range(0, 6000).Select(i => (long)i), 6000, 60);
+        var v = Source("v.mkv", R(1, 1000), [0, 20, 33], 50, null);
+        Assert.Equal("Bob 100%: 1.500\n  run.mp4: start 2.000 (frame 120), end 3.500 (frame 210), 90 frames, 60 fps",
+            RetimeNote.Write("Bob 100%", LaneTiming.Of([(a, 120, 210)])));
+        Assert.Equal("Bob: 1.030\n  run.mp4: start 2.000 (frame 120), end 3.000 (frame 180), 60 frames, 60 fps = 1.000\n"
+                     + "  v.mkv: start 0.020 (frame 1), end 0.050 (end of video), 2 frames, variable frame rate, by timestamps = 0.030",
+            RetimeNote.Write("Bob", LaneTiming.Of([(a, 120, 180), (v, 1, 3)])));
+    }
+
+    [Fact]
     public void Export_rates_follow_the_sources()
     {
         Assert.Equal(FrameRates.Fps60, FrameRates.ForExport([30, 60, FrameRates.Fps5994]));

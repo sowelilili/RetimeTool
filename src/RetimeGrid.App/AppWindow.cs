@@ -251,7 +251,7 @@ public sealed class AppWindow : GameWindow
     {
         RememberGeometry();
         _state.Dispose();
-        _state.Settings.Save(_state.DataFolder);
+        if (!_headless.IsHeadless) _state.Settings.Save(_state.DataFolder);
         _panel.Dispose();
         _controller?.Dispose();
         _controller = null;
