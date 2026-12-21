@@ -31,20 +31,27 @@ public sealed class LaneTiming
     /// <summary>Null when a file of the lane is not open, because it is missing or still being read.</summary>
     public static LaneTiming? Of(Lane lane, Func<string, SourceInfo?> open)
     {
-        var segments = new List<TimedSegment>();
-        var at = Rational.Zero;
+        var ranges = new List<(SourceInfo, int, int)>();
         foreach (var part in lane.Parts)
         {
             if (open(part.Path) is not { } source) return null;
-            foreach (var segment in part.Segments)
-            {
-                int first = source.FrameOf(segment.In);
-                int last = source.FrameOf(segment.Out);
-                if (last <= first) continue;
-                var length = source.TimeOf(last) - source.TimeOf(first);
-                segments.Add(new TimedSegment(source, first, last, at, length));
-                at += length;
-            }
+            ranges.AddRange(part.Segments.Select(s => (source, source.FrameOf(s.In), source.FrameOf(s.Out))));
+        }
+
+        return Of(ranges);
+    }
+
+    /// <summary>Frame ranges, the second number not included, one after another. Empty ones are left out.</summary>
+    public static LaneTiming Of(IEnumerable<(SourceInfo Source, int In, int Out)> ranges)
+    {
+        var segments = new List<TimedSegment>();
+        var at = Rational.Zero;
+        foreach (var (source, first, last) in ranges)
+        {
+            if (last <= first) continue;
+            var length = source.TimeOf(last) - source.TimeOf(first);
+            segments.Add(new TimedSegment(source, first, last, at, length));
+            at += length;
         }
 
         return new LaneTiming(segments);

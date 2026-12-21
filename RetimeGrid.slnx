@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/RetimeGrid.App/RetimeGrid.App.csproj" />
     <Project Path="src/RetimeGrid.Core/RetimeGrid.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

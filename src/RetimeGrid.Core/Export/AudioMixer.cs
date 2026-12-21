@@ -33,6 +33,12 @@ public sealed class AudioMixer : IDisposable
         }
     }
 
+    /// <summary>One lane by itself, at full volume: the lane panels turn it down as it plays.</summary>
+    public AudioMixer(LaneTiming timing)
+    {
+        if (timing.Segments.Any(s => s.Source.HasAudio)) _voices.Add(new Voice(timing, 1));
+    }
+
     /// <summary>True when nothing in the plan makes a sound.</summary>
     public bool IsSilent => _voices.Count == 0;
 
