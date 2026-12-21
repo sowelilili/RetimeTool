@@ -10,16 +10,24 @@ public sealed unsafe class PictureScaler : IDisposable
     private readonly record struct Setup(int Width, int Height, PixelLayout Layout, ColourMatrix Matrix, bool FullRange, Box Crop, Box Target);
 
     private SwsContext* _context;
+
+    /// <summary>
+    /// Where the scaler writes. It works in blocks and runs a few pixels past the width it was given,
+    /// which in the cell itself would be a grey line beside every picture narrower than it.
+    /// </summary>
+    private AVFrame* _scaled;
     private Setup _setup;
 
-    public void Draw(VideoFrame frame, PictureTransform transform, Canvas cell)
+    public void Draw(VideoFrame frame, CropBox box, Canvas cell)
     {
         var source = frame.Source;
-        var place = PicturePlacement.For(frame.Width * source.PixelAspect, frame.Height, cell.Width, cell.Height, transform);
 
-        // To whole pairs of pixels, which is what a 4:2:0 picture is made of.
-        var crop = Snap(place.SourceX * frame.Width, place.SourceY * frame.Height,
-            place.SourceWidth * frame.Width, place.SourceHeight * frame.Height, frame.Width, frame.Height);
+        // To whole pairs of pixels, which is what a 4:2:0 picture is made of. The place in the cell is
+        // worked out from the box after that, or a small one would come out a little stretched.
+        var crop = box.IsWhole ? new Box(0, 0, frame.Width, frame.Height) : Snap(box.Left * frame.Width, box.Top * frame.Height,
+            (box.Right - box.Left) * frame.Width, (box.Bottom - box.Top) * frame.Height, frame.Width, frame.Height);
+        var place = PicturePlacement.For(frame.Width * source.PixelAspect, frame.Height, cell.Width, cell.Height, new CropBox(
+            (double)crop.X / frame.Width, (double)crop.Y / frame.Height, (double)crop.Right / frame.Width, (double)crop.Bottom / frame.Height));
         var target = Snap(place.X, place.Y, place.Width, place.Height, cell.Width, cell.Height);
 
         var setup = new Setup(frame.Width, frame.Height, frame.Layout, source.Matrix, frame.FullRange, crop, target);
@@ -49,12 +57,21 @@ public sealed unsafe class PictureScaler : IDisposable
         var toStride = new int[4];
         for (int plane = 0; plane < 3; plane++)
         {
-            int shift = plane == 0 ? 0 : 1;
-            toStride[plane] = cell.StrideOf(plane);
-            to[plane] = cell.Plane(plane) + (target.Y >> shift) * toStride[plane] + (target.X >> shift);
+            to[plane] = _scaled->data[(uint)plane];
+            toStride[plane] = _scaled->linesize[(uint)plane];
         }
 
         ffmpeg.sws_scale(_context, from, fromStride, 0, crop.Height, to, toStride);
+
+        for (int plane = 0; plane < 3; plane++)
+        {
+            int shift = plane == 0 ? 0 : 1, width = target.Width >> shift, stride = cell.StrideOf(plane);
+            byte* into = cell.Plane(plane) + (target.Y >> shift) * stride + (target.X >> shift);
+            for (int y = 0; y < target.Height >> shift; y++)
+            {
+                Buffer.MemoryCopy(to[plane] + y * toStride[plane], into + y * stride, width, width);
+            }
+        }
     }
 
     private void Prepare(Setup setup)
@@ -79,6 +96,12 @@ public sealed unsafe class PictureScaler : IDisposable
         FFmpegLibrary.Check(ffmpeg.sws_init_context(_context, null, null), "Preparing to scale the pictures");
         ffmpeg.sws_setColorspaceDetails(_context, Table(setup.Matrix), setup.FullRange ? 1 : 0,
             Table(ColourMatrix.Bt709), 0, 0, 1 << 16, 1 << 16);
+        FreeScaled();
+        _scaled = ffmpeg.av_frame_alloc();
+        _scaled->width = setup.Target.Width + 64;
+        _scaled->height = setup.Target.Height + 2;
+        _scaled->format = (int)AVPixelFormat.AV_PIX_FMT_YUV420P;
+        FFmpegLibrary.Check(ffmpeg.av_frame_get_buffer(_scaled, 0), "Making room for a picture");
         _setup = setup;
     }
 
@@ -103,8 +126,14 @@ public sealed unsafe class PictureScaler : IDisposable
         return new Box(left, top, right - left, bottom - top);
     }
 
+    private void FreeScaled()
+    {
+        fixed (AVFrame** frame = &_scaled) ffmpeg.av_frame_free(frame);
+    }
+
     public void Dispose()
     {
+        FreeScaled();
         ffmpeg.sws_freeContext(_context);
         _context = null;
     }

@@ -55,37 +55,11 @@ public sealed record GridLayout(int Width, int Height, IReadOnlyList<Box> Cells)
 public readonly record struct PicturePlacement(double SourceX, double SourceY, double SourceWidth, double SourceHeight, double X, double Y, double Width, double Height)
 {
     /// <param name="sourceWidth">The width the picture is meant to be seen at, which is not its pixel count when pixels are not square.</param>
-    public static PicturePlacement For(double sourceWidth, double sourceHeight, double cellWidth, double cellHeight, PictureTransform transform)
+    public static PicturePlacement For(double sourceWidth, double sourceHeight, double cellWidth, double cellHeight, CropBox crop)
     {
-        double scale = Math.Min(cellWidth / sourceWidth, cellHeight / sourceHeight) * Math.Clamp(transform.Zoom, 1, PictureTransform.MaxZoom);
-        var (centerX, spanX) = Axis(transform.CenterX, sourceWidth * scale, cellWidth);
-        var (centerY, spanY) = Axis(transform.CenterY, sourceHeight * scale, cellHeight);
-
-        double width = Math.Min(cellWidth, sourceWidth * scale);
-        double height = Math.Min(cellHeight, sourceHeight * scale);
-        return new PicturePlacement(
-            centerX - spanX / 2, centerY - spanY / 2, spanX, spanY,
-            (cellWidth - width) / 2, (cellHeight - height) / 2, width, height);
-    }
-
-    /// <summary>
-    /// The transform as it will be shown: along an axis where the picture is larger than the cell it
-    /// is held so that it still covers the cell, and where it is smaller it is centred.
-    /// </summary>
-    public static PictureTransform Clamp(double sourceWidth, double sourceHeight, double cellWidth, double cellHeight, PictureTransform transform)
-    {
-        double zoom = Math.Clamp(transform.Zoom, 1, PictureTransform.MaxZoom);
-        double scale = Math.Min(cellWidth / sourceWidth, cellHeight / sourceHeight) * zoom;
-        return new PictureTransform(zoom,
-            Axis(transform.CenterX, sourceWidth * scale, cellWidth).Center,
-            Axis(transform.CenterY, sourceHeight * scale, cellHeight).Center);
-    }
-
-    /// <summary>The visible stretch of one axis as fractions of the picture: its middle and its length.</summary>
-    private static (double Center, double Span) Axis(double center, double size, double cell)
-    {
-        if (size <= cell + 1e-6) return (0.5, 1);
-        double span = cell / size;
-        return (Math.Clamp(center, span / 2, 1 - span / 2), span);
+        double partX = crop.Right - crop.Left, partY = crop.Bottom - crop.Top;
+        double scale = Math.Min(cellWidth / (sourceWidth * partX), cellHeight / (sourceHeight * partY));
+        double width = sourceWidth * partX * scale, height = sourceHeight * partY * scale;
+        return new PicturePlacement(crop.Left, crop.Top, partX, partY, (cellWidth - width) / 2, (cellHeight - height) / 2, width, height);
     }
 }

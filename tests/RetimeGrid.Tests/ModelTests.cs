@@ -97,9 +97,9 @@ public sealed class ModelTests : IDisposable
         Assert.Equal(1, session[0].Volume);
 
         // A crop is an edit like any other.
-        session.Apply(0, session[0] with { Picture = new PictureTransform(2, 0.3, 0.4) }, "crop");
+        session.Apply(0, session[0] with { Crop = new CropBox(0.1, 0, 0.5, 1) }, "crop");
         Assert.True(session.Undo(0));
-        Assert.True(session[0].Picture.IsWhole);
+        Assert.True(session[0].Crop.IsWhole);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class ModelTests : IDisposable
                 Colour = 0x00AB12,
                 Volume = 0.25,
                 Muted = true,
-                Picture = new PictureTransform(2.5, 0.1, 0.9),
+                Crop = new CropBox(1 / 3.0, 0, 0.9, 1239 / 1240.0),
                 Parts = [LaneEdits.Cut(Whole(video), 900, 1000)!, Whole(@"Z:\gone\other.mkv")],
             });
         string path = Path.Combine(_folder, "p.rgrid");
@@ -138,6 +138,25 @@ public sealed class ModelTests : IDisposable
     [InlineData("{\"version\":1,\"lanes\":[{\"parts\":[{\"path\":\"a\",\"first\":0,\"end\":10,\"timeBase\":\"1/60\",\"segments\":[{\"in\":5,\"out\":2}]}]}]}")]
     [InlineData("{\"version\":1,\"lanes\":[{\"parts\":[{\"path\":\"a\",\"first\":0,\"end\":10,\"timeBase\":\"0/60\",\"segments\":[{\"in\":0,\"out\":2}]}]}]}")]
     public void A_damaged_project_is_refused_with_a_reason(string text) => Assert.Throws<ProjectFileException>(() => ProjectFile.Read(text, null));
+
+    [Fact]
+    public void Crops_of_version_1_become_boxes()
+    {
+        static CropBox Read(string picture) => ProjectFile.Read(
+            "{\"version\":1,\"lanes\":[{\"label\":\"a\",\"volume\":1," + picture + "\"parts\":[{\"path\":\"a\",\"first\":0,\"end\":10,\"timeBase\":\"1/60\",\"segments\":[{\"in\":0,\"out\":2}]}]}]}", null).Lanes[0].Crop;
+
+        Assert.Equal(new CropBox(0.25, 0.375, 0.75, 0.875), Read("\"picture\":{\"zoom\":2,\"centerX\":0.5,\"centerY\":0.625},"));
+        Assert.Equal(new CropBox(0, 0.75, 0.25, 1), Read("\"picture\":{\"zoom\":4,\"centerX\":0.05,\"centerY\":1},"));
+        Assert.Equal(CropBox.Whole, Read("\"picture\":{\"zoom\":1,\"centerX\":0.2,\"centerY\":0.5},"));
+        Assert.Equal(CropBox.Whole, Read(string.Empty));
+
+        // What is written now is version 2, and a box that makes no sense is no crop.
+        string text = ProjectFile.Write(new Project().WithLane(0, new Lane { Crop = new CropBox(0.5, 0, 1, 1) }), null);
+        Assert.Contains("\"version\": 2", text);
+        Assert.DoesNotContain("zoom", text);
+        Assert.Equal(new CropBox(0.5, 0, 1, 1), ProjectFile.Read(text, null).Lanes[0].Crop);
+        Assert.True(ProjectFile.Read(text.Replace("0.5", "7"), null).Lanes[0].Crop.IsWhole);
+    }
 
     [Fact]
     public void Cuts_move_to_a_file_that_stands_in_for_a_missing_one()

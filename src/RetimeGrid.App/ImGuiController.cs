@@ -440,6 +440,9 @@ public sealed class ImGuiController : IDisposable
             _window.Cursor = wanted switch
             {
                 ImGuiMouseCursor.Hand => OpenTK.Windowing.Common.Input.MouseCursor.PointingHand,
+                ImGuiMouseCursor.ResizeNS => OpenTK.Windowing.Common.Input.MouseCursor.ResizeNS,
+                ImGuiMouseCursor.ResizeNWSE => OpenTK.Windowing.Common.Input.MouseCursor.ResizeNWSE,
+                ImGuiMouseCursor.ResizeNESW => OpenTK.Windowing.Common.Input.MouseCursor.ResizeNESW,
                 ImGuiMouseCursor.ResizeEW => OpenTK.Windowing.Common.Input.MouseCursor.ResizeEW,
                 ImGuiMouseCursor.ResizeAll => OpenTK.Windowing.Common.Input.MouseCursor.ResizeAll,
                 ImGuiMouseCursor.TextInput => OpenTK.Windowing.Common.Input.MouseCursor.IBeam,

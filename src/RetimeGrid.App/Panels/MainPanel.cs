@@ -218,8 +218,21 @@ public sealed class MainPanel : IDisposable
             return;
         }
 
-        if (Key(ImGuiKey.LeftArrow, true)) Move(-1);
-        if (Key(ImGuiKey.RightArrow, true)) Move(1);
+        // In crop mode the bare arrows are the box's; Ctrl still seeks, and so does the timeline.
+        if (view.Cropping && view.HasPicture && !ctrl)
+        {
+            int step = shift ? 10 : 1;
+            if (Key(ImGuiKey.LeftArrow, true)) CropView.Nudge(state, view, -step, 0);
+            if (Key(ImGuiKey.RightArrow, true)) CropView.Nudge(state, view, step, 0);
+            if (Key(ImGuiKey.UpArrow, true)) CropView.Nudge(state, view, 0, -step);
+            if (Key(ImGuiKey.DownArrow, true)) CropView.Nudge(state, view, 0, step);
+        }
+        else
+        {
+            if (Key(ImGuiKey.LeftArrow, true)) Move(-1);
+            if (Key(ImGuiKey.RightArrow, true)) Move(1);
+        }
+
         if (ctrl) return;
 
         if (Key(ImGuiKey.Space)) view.TogglePlay();

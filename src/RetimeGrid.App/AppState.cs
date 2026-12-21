@@ -203,7 +203,7 @@ public sealed class AppState : IDisposable
             var lane = view.Lane;
             bool first = lane.IsEmpty || !append;
             var next = first
-                ? lane with { Parts = [source.NewPart()], Picture = PictureTransform.Whole, Label = LabelFor(source.Path) }
+                ? lane with { Parts = [source.NewPart()], Crop = CropBox.Whole, Label = LabelFor(source.Path) }
                 : LaneEdits.Append(lane, source.NewPart());
             Session.Apply(view.Index, next);
             view.Tick();

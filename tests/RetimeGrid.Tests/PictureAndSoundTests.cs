@@ -49,11 +49,11 @@ public sealed class PictureAndSoundTests : IDisposable
     [InlineData(4, 0.5625, 0.375)] // one tile's middle
     [InlineData(3.2, 0.9, 0.95)] // held at the bottom right corner
     [InlineData(1, 0.1, 0.9)] // nothing to move when the whole picture fits
-    public void A_cropped_picture_puts_that_region_in_the_cell(double zoom, double centerX, double centerY)
+    public void A_crop_of_an_old_project_puts_the_same_region_in_the_cell(double zoom, double centerX, double centerY)
     {
         var settings = Grid.Settings with { Height = 720, Timer = false, Labels = false };
         var whole = new Lane { Label = "whole", Parts = [Grid.Open(Tiles()).NewPart()] };
-        var cropped = whole with { Picture = new PictureTransform(zoom, centerX, centerY) };
+        var cropped = whole with { Crop = CropBox.FromZoom(zoom, centerX, centerY) };
         var made = Export([whole, cropped, cropped, cropped], settings, out var plan);
 
         using var decoder = new VideoDecoder(made, DecodeMode.SoftwareOnly);
@@ -81,6 +81,99 @@ public sealed class PictureAndSoundTests : IDisposable
             }
 
             Assert.True(compared > 500);
+        }
+    }
+
+    /// <summary>
+    /// The wanted part of the tiles on 640x360 cells: every tile is where, and as large as, the one
+    /// scale for both directions puts it, and all the rest of the cell is black.
+    /// </summary>
+    [Theory]
+    [InlineData(160, 0, 320, 360, 1)] // tall: two tiles by four, at its own size
+    [InlineData(80, 90, 560, 180, 1)] // wide: six by one, enlarged to the cell's width
+    [InlineData(560, 270, 640, 360, 1)] // one tile in the corner
+    [InlineData(160, 0, 320, 360, 2)] // pixels twice as wide as high
+    public void A_crop_of_any_shape_is_fitted_whole_and_never_stretched(int left, int top, int right, int bottom, int aspect)
+    {
+        string path = Tiles();
+        if (aspect != 1)
+        {
+            path = Path.Combine(_folder, "wide.mp4");
+            TestMedia.Run($"-v error -y -i \"{Tiles()}\" -c copy -aspect {640 * aspect}:360 \"{path}\"");
+            Assert.Equal(aspect, Grid.Open(path).PixelAspect, 6);
+        }
+
+        var settings = Grid.Settings with { Height = 720, Timer = false, Labels = false };
+        var lane = new Lane { Label = "a", Parts = [Grid.Open(path).NewPart()], Crop = new CropBox(left / 640.0, top / 360.0, right / 640.0, bottom / 360.0) };
+        var made = Export([lane, lane, lane], settings, out var plan);
+        using var decoder = new VideoDecoder(made, DecodeMode.SoftwareOnly);
+        using var frame = decoder.DecodeOne(3)!;
+
+        double w = (right - left) * aspect, h = bottom - top, scale = Math.Min(640 / w, 360 / h);
+        double x0 = (640 - w * scale) / 2, y0 = (360 - h * scale) / 2;
+        int inside = 0, outside = 0;
+        foreach (var cell in plan.Layout.Cells)
+        {
+            for (int y = 5; y < 356; y += 6)
+            {
+                for (int x = 5; x < 636; x += 6)
+                {
+                    int shade = TestMedia.Shade(frame, cell.X + x, cell.Y + y);
+                    if (x < x0 - 6 || x > 640 - x0 + 6 || y < y0 - 6 || y > 360 - y0 + 6)
+                    {
+                        Assert.InRange(shade, 14, 18);
+                        outside++;
+                        continue;
+                    }
+
+                    double sourceX = (left + (x + 0.5 - x0) / scale / aspect) / 80, sourceY = (top + (y + 0.5 - y0) / scale) / 90;
+                    if (sourceX * 80 < left + 5 || sourceX * 80 > right - 5 || sourceY * 90 < top + 5 || sourceY * 90 > bottom - 5) continue;
+                    if (sourceX % 1 is < 0.07 or > 0.93 || sourceY % 1 is < 0.07 or > 0.93) continue;
+                    Assert.InRange(shade, Grey((int)sourceX, (int)sourceY) - 2, Grey((int)sourceX, (int)sourceY) + 2);
+                    inside++;
+                }
+            }
+        }
+
+        Assert.True(inside > 1000, $"{inside} inside");
+        Assert.True(outside > (w * scale > 600 && h * scale > 340 ? -1 : 1000), $"{outside} outside");
+    }
+
+    /// <summary>
+    /// The renderer's own frame, before any encoder: beside a picture narrower than its cell every
+    /// single pixel is black. The scaler writes in blocks, and used to run over by a few.
+    /// </summary>
+    [Theory]
+    [InlineData(700, 1240, 0, 1080)]
+    [InlineData(0, 1366, 0, 1080)]
+    [InlineData(100, 1062, 0, 1080)]
+    [InlineData(0, 1920, 300, 834)]
+    public unsafe void Nothing_is_drawn_beside_the_picture(int left, int right, int top, int bottom)
+    {
+        string path = Path.Combine(_folder, "white.mp4");
+        TestMedia.Run($"-v error -y -f lavfi -i color=white:s=1920x1080:r=60:d=0.2 -c:v libx264 -qp 10 -pix_fmt yuv420p \"{path}\"");
+        var lane = new Lane { Label = "a", Parts = [Grid.Open(path).NewPart()], Crop = new CropBox(left / 1920.0, top / 1080.0, right / 1920.0, bottom / 1080.0) };
+        foreach (int height in new[] { 720, 1080, 1440 })
+        {
+            var plan = RenderPlan.Create(Grid.Project(Grid.Settings with { Height = height, Timer = false, Labels = false }, lane, lane, lane), Grid.Open);
+            using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly);
+            using var canvas = new Canvas(plan.Layout.Width, plan.Layout.Height);
+            renderer.Next(canvas);
+            foreach (var cell in plan.Layout.Cells)
+            {
+                var place = PicturePlacement.For(1920, 1080, cell.Width, cell.Height, lane.Crop);
+                for (int y = 0; y < cell.Height; y++)
+                {
+                    for (int x = 0; x < cell.Width; x++)
+                    {
+                        bool beside = x < place.X - 2 || x >= place.X + place.Width + 2 || y < place.Y - 2 || y >= place.Y + place.Height + 2;
+                        bool within = x >= place.X + 2 && x < place.X + place.Width - 2 && y >= place.Y + 2 && y < place.Y + place.Height - 2;
+                        int shade = canvas.Y[(cell.Y + y) * canvas.Width + cell.X + x];
+                        if (beside ? shade != 16 : within && shade < 230) Assert.Fail($"{shade} at {x},{y} of a {cell.Width}x{cell.Height} cell, picture {place}");
+                        if (beside) Assert.Equal((128, 128), (canvas.U[(cell.Y + y) / 2 * (canvas.Width / 2) + (cell.X + x) / 2], canvas.V[(cell.Y + y) / 2 * (canvas.Width / 2) + (cell.X + x) / 2]));
+                    }
+                }
+            }
         }
     }
 

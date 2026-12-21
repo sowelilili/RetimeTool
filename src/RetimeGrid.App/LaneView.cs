@@ -1,3 +1,4 @@
+using RetimeGrid.App.Panels;
 using RetimeGrid.Core.Export;
 using RetimeGrid.Core.Import;
 using RetimeGrid.Core.Media;
@@ -62,8 +63,11 @@ public sealed class LaneView(AppState state) : IDisposable
 
     public bool IsPlaying => _clock is not null;
 
-    /// <summary>Picture gestures move the picture instead of the playhead.</summary>
+    /// <summary>Gestures on the picture are for the crop box instead of the playhead.</summary>
     public bool Cropping { get; set; }
+
+    /// <summary>What the crop box is held to while it is drawn.</summary>
+    public CropShape Shape { get; set; }
 
     /// <summary>The marked range, as places; the end is the first frame that would stay.</summary>
     public (int From, int Until)? Selection { get; private set; }

@@ -5,7 +5,7 @@ using RetimeGrid.Core.Timing;
 namespace RetimeGrid.Core.Export;
 
 /// <summary>One video of the grid: its cell, its words and which frame it shows when.</summary>
-public sealed record RenderLane(int LaneIndex, string Label, int Colour, PictureTransform Picture, Box Cell, LaneSchedule Schedule, double Volume = 1, bool Muted = false)
+public sealed record RenderLane(int LaneIndex, string Label, int Colour, CropBox Crop, Box Cell, LaneSchedule Schedule, double Volume = 1, bool Muted = false)
 {
     public Rational Time => Schedule.Timing.Duration;
 }
@@ -61,7 +61,7 @@ public sealed class RenderPlan
 
         var rate = settings.FixedRate ?? FrameRates.ForExport(timings.SelectMany(t => t.Segments).Select(s => s.Source.Rate));
         var layout = GridLayout.For(used.Count, settings.Arrangement, settings.Height, settings.TrimFrame);
-        var lanes = used.Select((l, i) => new RenderLane(l.Index, Name(l.Lane, l.Index), l.Lane.Colour, l.Lane.Picture,
+        var lanes = used.Select((l, i) => new RenderLane(l.Index, Name(l.Lane, l.Index), l.Lane.Colour, l.Lane.Crop,
             layout.Cells[i], new LaneSchedule(timings[i], rate), l.Lane.Volume, l.Lane.Muted)).ToList();
         return new RenderPlan(settings, rate, layout, lanes);
     }

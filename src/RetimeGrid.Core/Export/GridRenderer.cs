@@ -289,7 +289,7 @@ internal sealed class LanePump : IDisposable
     private void Emit(PictureScaler scaler, VideoFrame frame, long from, long until)
     {
         var picture = _free.Take(_stop.Token);
-        scaler.Draw(frame, _lane.Picture, picture);
+        scaler.Draw(frame, _lane.Crop, picture);
         _ready.Add(new Shown(picture, from, until), _stop.Token);
     }
 

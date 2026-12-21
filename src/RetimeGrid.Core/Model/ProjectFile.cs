@@ -16,7 +16,8 @@ public static class ProjectFile
 {
     public const string Extension = "rgrid";
 
-    private const int Version = 1;
+    /// <summary>1 had crops as a zoom and a centre, called picture; 2 has them as a box, called crop.</summary>
+    private const int Version = 2;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -29,7 +30,9 @@ public static class ProjectFile
 
     private sealed record FileModel(int Version, List<LaneModel>? Lanes, ExportSettings? Export);
 
-    private sealed record LaneModel(string? Label, string? Colour, double Volume, bool Muted, PictureTransform? Picture, List<PartModel>? Parts);
+    private sealed record LaneModel(string? Label, string? Colour, double Volume, bool Muted, OldCrop? Picture, CropBox? Crop, List<PartModel>? Parts);
+
+    private sealed record OldCrop(double Zoom, double CenterX, double CenterY);
 
     private sealed record PartModel(string? Path, string? RelativePath, long First, long End, string? TimeBase, List<Segment>? Segments);
 
@@ -54,7 +57,7 @@ public static class ProjectFile
     /// <param name="folder">Where the project file is, for the relative paths; null leaves them out.</param>
     public static string Write(Project project, string? folder)
     {
-        var lanes = project.Lanes.Select(lane => new LaneModel(lane.Label, $"#{lane.Colour:X6}", lane.Volume, lane.Muted, lane.Picture,
+        var lanes = project.Lanes.Select(lane => new LaneModel(lane.Label, $"#{lane.Colour:X6}", lane.Volume, lane.Muted, null, lane.Crop,
             lane.Parts.Select(p => new PartModel(p.Path, Relative(folder, p.Path), p.First, p.End, $"{p.TimeBaseNum}/{p.TimeBaseDen}", p.Segments.ToList())).ToList()));
         return JsonSerializer.Serialize(new FileModel(Version, lanes.ToList(), project.Export), Options);
     }
@@ -84,7 +87,7 @@ public static class ProjectFile
                 Colour = Colour(lane.Colour) ?? Lane.DefaultColour(i),
                 Volume = double.IsFinite(lane.Volume) ? Math.Clamp(lane.Volume, 0, 1) : 1,
                 Muted = lane.Muted,
-                Picture = Sane(lane.Picture),
+                Crop = lane is { Crop: null, Picture: { } old } ? CropBox.FromZoom(old.Zoom, old.CenterX, old.CenterY) : CropBox.Sane(lane.Crop),
                 Parts = new((lane.Parts ?? []).Select(p => Part(p, folder))),
             });
         }
@@ -132,11 +135,6 @@ public static class ProjectFile
 
     private static int? Colour(string? text) =>
         text is { Length: 7 } && text[0] == '#' && int.TryParse(text.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int value) ? value : null;
-
-    private static PictureTransform Sane(PictureTransform? picture) =>
-        picture is null || !double.IsFinite(picture.Zoom + picture.CenterX + picture.CenterY)
-            ? PictureTransform.Whole
-            : new(Math.Clamp(picture.Zoom, 1, PictureTransform.MaxZoom), Math.Clamp(picture.CenterX, 0, 1), Math.Clamp(picture.CenterY, 0, 1));
 
     private static ExportSettings Sane(ExportSettings export) => export with
     {

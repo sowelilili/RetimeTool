@@ -46,17 +46,40 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.True(new FileInfo(shot).Length > 10_000);
     }
 
+    /// <summary>
+    /// In a window of 1280x806 with one video the crop view shows the 320x180 picture at 3.0x, from
+    /// (97, 88) on: a corner is at (97 + 3x, 88 + 3y).
+    /// </summary>
+    [Theory]
+    [InlineData("drag 1057 628 757 388", "0,0,220,100")] // a corner, both edges
+    [InlineData("drag 1057 358 577 358", "0,0,160,180")] // a side, one edge
+    [InlineData("drag 97 358 1101 358", "304,0,320,180")] // past the other side: the smallest box, not a flipped one
+    [InlineData("drag 1057 628 757 388; drag 301 200 361 230", "20,10,240,110")] // the inside
+    [InlineData("drag 1057 628 757 388; key Right; key shift+Down; key Left; key Left", "0,10,220,110")] // nudged, held at the border
+    [InlineData("drag 1057 628 757 388; key Down; key Down; wait 200; key shift+Down; key ctrl+Z; key ctrl+Z", "0,0,220,100")]
+    [InlineData("drag 1057 628 757 388; key ctrl+Z", "0,0,320,180")]
+    [InlineData("drag 1057 628 577 628; drag 577 628 457 600 shift", "0,0,152,171")] // Shift keeps 160:180
+    [InlineData("wheel 577 358 -1", "14,8,305,172")] // around the cursor
+    public void The_crop_box_follows_its_handles(string actions, string box)
+    {
+        var (code, output) = Run("--exit-after", "1", "--size", "1280x806", "--show", "crop", "--do", actions, "--open", media.H264At60.Path);
+        Assert.True(code == 0, output);
+        Assert.Contains($"crop={box} ", output);
+        Assert.Contains("cropping=True", output);
+        Assert.Contains("place=0 ", output);
+    }
+
     [Fact]
     public void Seeking_and_cropping_are_separate_gestures()
     {
-        var (code, output) = Run("--exit-after", "2", "--size", "1280x800", "--show", "crop",
-            "--do", "drag 500 300 540 300; wheel 500 300 1; key Escape; drag 500 300 612 300", "--open", media.H264At60.Path);
+        var (code, output) = Run("--exit-after", "2", "--size", "1280x806", "--show", "crop",
+            "--do", "drag 1057 358 577 358; key Escape; drag 500 300 612 300", "--open", media.H264At60.Path);
         Assert.True(code == 0, output);
 
-        // The crop moved and grew without the playhead moving; the last drag, a tenth of the width,
-        // moved the playhead by a tenth of the 21.667 s and left the crop alone.
+        // The box changed without the playhead moving; the last drag, a tenth of the width, moved
+        // the playhead by a tenth of the 21.667 s and left the box alone.
         Assert.Contains("cropping=False", output);
-        Assert.Contains("crop=1.98/", output);
+        Assert.Contains("crop=0,0,160,180", output);
         Assert.Contains("place=130 ", output);
     }
 

@@ -73,7 +73,6 @@ public sealed class HeadlessRun
                 SettingsDialog.Open(state);
                 break;
             case "crop":
-                state.Session.Apply(0, state.Session[0] with { Picture = new PictureTransform(1.8, 0.4, 0.55) });
                 state.Lanes[0].Cropping = true;
                 break;
             case "drop":

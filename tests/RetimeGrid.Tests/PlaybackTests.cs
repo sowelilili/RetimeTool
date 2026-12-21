@@ -75,7 +75,7 @@ public sealed class PlaybackTests(SharedMedia shared) : IClassFixture<SharedMedi
     public void The_comparison_preview_shows_the_exports_own_frames()
     {
         Grid.Cut[] first = [new(media.H264At60, 100, 220)], second = [new(media.H264At30, 10, 40)];
-        var plan = RenderPlan.Create(Grid.Project(Grid.Settings, Grid.Lane("a", first), Grid.Lane("b", second)), Grid.Open);
+        var plan = RenderPlan.Create(Grid.Project(Grid.Settings, Grid.Lane("a", first) with { Crop = new CropBox(0.25, 0, 0.5, 1) }, Grid.Lane("b", second) with { Crop = new CropBox(0, 0.3, 1, 0.6) }), Grid.Open);
         using var player = new ComparisonPlayer(plan, DecodeMode.SoftwareOnly, sound: false);
         foreach (long frame in new long[] { 0, 1, 2, 90, 30, 119, 120, 179, 0 })
         {

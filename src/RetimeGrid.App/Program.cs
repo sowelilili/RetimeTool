@@ -113,7 +113,7 @@ static string Summary(AppState state)
     static string Three(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     var lanes = state.Lanes.Where(l => !l.Lane.IsEmpty).Select(l =>
         $"[{l.Index + 1} \"{l.Lane.Label}\" time={(l.Timing is { } t ? TimeText.Format(t.Duration) : "?")} frames={l.Timing?.Frames} "
-        + $"place={l.Place} exact={l.WasExact} pieces={l.Timing?.Segments.Count} crop={Three(l.Lane.Picture.Zoom)}/{Three(l.Lane.Picture.CenterX)}/{Three(l.Lane.Picture.CenterY)} "
+        + $"place={l.Place} exact={l.WasExact} pieces={l.Timing?.Segments.Count} crop={(l.Timeline?.Locate(l.Place).Piece.Source is { } c && new CropEdit(c.Width, c.Height).Pixels(l.Lane.Crop) is var (x0, y0, x1, y1) ? $"{x0},{y0},{x1},{y1}" : "?")} "
         + $"cropping={l.Cropping} view={Three(l.ViewStart)}+{Three(l.ViewSpan)} marked={(l.Selection is { } s ? $"{s.From}-{s.Until}" : "none")} muted={l.Lane.Muted}]");
     return $"summary: data=\"{state.DataFolder}\" lanes={state.Lanes.Count(l => !l.Lane.IsEmpty)} {string.Join(" ", lanes)} focus={state.Focus + 1} "
            + $"notices=[{string.Join(" | ", state.Notices.Select(n => n.Text))}]";

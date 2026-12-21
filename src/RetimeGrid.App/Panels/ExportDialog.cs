@@ -244,7 +244,7 @@ public static class ExportDialog
             var corner = at + new Vector2(lane.Cell.X, lane.Cell.Y) * scale;
             var cell = new Vector2(lane.Cell.Width, lane.Cell.Height) * scale;
             var source = lane.Schedule.Timing.Segments[0].Source;
-            var place = PicturePlacement.For(source.DisplayWidth, source.Height, cell.X, cell.Y, lane.Picture);
+            var place = PicturePlacement.For(source.DisplayWidth, source.Height, cell.X, cell.Y, lane.Crop);
             var picture = corner + new Vector2((float)place.X, (float)place.Y);
             draw.AddRectFilled(picture, picture + new Vector2((float)place.Width, (float)place.Height), Ui.Pack(lane.Colour, 0.45f));
             draw.AddRect(corner, corner + cell, Ui.Pack(0x5A5F6C));

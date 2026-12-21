@@ -199,7 +199,7 @@ public static class LanePanel
         string facts = source is null ? string.Empty
             : $"{source.Width}x{source.Height}  {(source.IsVariable ? "~" : string.Empty)}{TimeText.Rate(source.Rate)} fps  {source.Codec}";
         float factsWidth = ImGui.CalcTextSize(facts).X;
-        float badges = (source?.IsVariable == true ? 48 : 0) + (lane.Picture.IsWhole ? 0 : 34);
+        float badges = (source?.IsVariable == true ? 48 : 0) + (lane.Crop.IsWhole ? 0 : 34);
         float right = badges + Ui.IconWidth + 14;
         float free = ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - 5 - right;
         bool showFacts = free > factsWidth + 130;
@@ -226,11 +226,12 @@ public static class LanePanel
                        + "Its times are taken from the frames' own timestamps, not from frames / fps.");
         }
 
-        if (!lane.Picture.IsWhole)
+        if (!lane.Crop.IsWhole)
         {
             ImGui.SameLine();
             if (Badge(ImGuiController.HasIcons ? Icons.Crop : "crop", 0x2E66B8)) view.Cropping = true;
-            Ui.Tooltip($"Cropped: {lane.Picture.Zoom:0.0}x. Click to change it.");
+            var (w, h) = lane.Crop.SizeIn(source?.Width ?? 0, source?.Height ?? 0);
+            Ui.Tooltip(source is null ? "Cropped" : $"Cropped to {w} x {h}. Click to change it.");
         }
 
         ImGui.SameLine(ImGui.GetWindowWidth() - Ui.IconWidth - ImGui.GetStyle().WindowPadding.X);
@@ -257,8 +258,8 @@ public static class LanePanel
         if (ImGui.MenuItem("Append a video...")) state.OpenDialog(view.Index, append: true);
         if (ImGui.MenuItem("Append from a link...")) ImportDialog.Open(view.Index, append: true);
         ImGui.Separator();
-        if (ImGui.MenuItem("Crop / pan picture...", string.Empty, view.Cropping, view.Timeline is not null)) view.Cropping = !view.Cropping;
-        if (ImGui.MenuItem("Show the whole picture", string.Empty, false, !lane.Picture.IsWhole)) session.Apply(view.Index, lane with { Picture = PictureTransform.Whole });
+        if (ImGui.MenuItem("Crop picture...", string.Empty, view.Cropping, view.Timeline is not null)) view.Cropping = !view.Cropping;
+        if (ImGui.MenuItem("Show the whole picture", string.Empty, false, !lane.Crop.IsWhole)) session.Apply(view.Index, lane with { Crop = CropBox.Whole });
         ImGui.Separator();
         if (ImGui.MenuItem("Copy retime", "Ctrl+C", false, view.Timing is not null)) Copy(state, view);
         if (ImGui.MenuItem("Go to a time or frame...", "G", false, view.Timeline is not null)) GoToDialog.Open(view.Index);
@@ -340,14 +341,11 @@ public static class LanePanel
 
         if (view.HasPicture)
         {
-            // A cropped lane shows its cell, as the export will; an uncropped one its whole picture,
-            // which is the same thing without the empty edges.
+            // As the export's cell will show it, less the empty edges a cell of another shape adds.
             var source = view.Timeline!.Locate(view.Place).Piece.Source;
             double aspect = view.Texture.Width * source.PixelAspect / view.Texture.Height;
-            var cell = view.Lane.Picture.IsWhole ? size : FitCell(state, view, size);
-            var corner = origin + (size - cell) / 2;
-            var place = PicturePlacement.For(view.Texture.Height * aspect, view.Texture.Height, cell.X, cell.Y, view.Lane.Picture);
-            var at = corner + new Vector2((float)place.X, (float)place.Y);
+            var place = PicturePlacement.For(view.Texture.Height * aspect, view.Texture.Height, size.X, size.Y, view.Lane.Crop);
+            var at = origin + new Vector2((float)place.X, (float)place.Y);
             draw.AddImage(view.Texture.Texture, at, at + new Vector2((float)place.Width, (float)place.Height),
                 new Vector2((float)place.SourceX, (float)place.SourceY),
                 new Vector2((float)(place.SourceX + place.SourceWidth), (float)(place.SourceY + place.SourceHeight)));
@@ -381,14 +379,6 @@ public static class LanePanel
         var at = origin + new Vector2(size.X - width - 16, 11);
         draw.AddRectFilled(at - new Vector2(8, 3), at + new Vector2(width + 8, 19), Ui.Pack(0x000000, 0.6f), 4);
         draw.AddText(at, Ui.Pack(colour), text);
-    }
-
-    /// <summary>The largest box of the export cell's shape inside the panel's picture area.</summary>
-    public static Vector2 FitCell(AppState state, LaneView view, Vector2 size)
-    {
-        var cell = state.CellOf(view.Index);
-        float scale = Math.Min(size.X / cell.Width, size.Y / cell.Height);
-        return new Vector2(cell.Width * scale, cell.Height * scale);
     }
 
     /// <summary>On the picture the wheel steps and a drag scrubs, by the same stretch of time the timeline shows.</summary>

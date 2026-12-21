@@ -27,6 +27,14 @@ against its published checksum.
 
 Under **...** in each lane: append another recording, crop the picture, change places, volume.
 
+### Cropping
+
+**... > Crop picture** draws a box on the whole picture. Drag its corners or sides to any shape, drag
+inside it to move it, or turn the wheel to make it larger or smaller. Shift on a corner keeps the
+shape it has, and **Shape** holds it to 16:9, 4:3, 1:1 or that of the lane's cell. The arrow keys move
+it by one pixel, with Shift by ten. Enter, Esc or **Done** leaves. What is inside is shown whole in the
+comparison, with black beside it if its shape is not the cell's, and never stretched.
+
 ## How the time is counted
 
 - The **start** frame is the first one shown. The **end** frame is the one on which the time stops,

@@ -22,21 +22,6 @@ public sealed record Part(string Path, long First, long End, long TimeBaseNum, l
     public long Finish => Segments[^1].Out;
 }
 
-/// <summary>
-/// Where the picture sits in its cell. The point (<see cref="CenterX"/>, <see cref="CenterY"/>) of
-/// the picture, as fractions of its width and height, lies in the middle of the cell, magnified
-/// <see cref="Zoom"/> times from the size at which the whole picture just fits. Said this way it
-/// means the same in a small preview and a large export.
-/// </summary>
-public sealed record PictureTransform(double Zoom, double CenterX, double CenterY)
-{
-    public const double MaxZoom = 16;
-
-    public static readonly PictureTransform Whole = new(1, 0.5, 0.5);
-
-    public bool IsWhole => Zoom <= 1.0001;
-}
-
 public sealed record Lane
 {
     public const int Count = 4;
@@ -48,7 +33,7 @@ public sealed record Lane
 
     public EquatableList<Part> Parts { get; init; } = [];
 
-    public PictureTransform Picture { get; init; } = PictureTransform.Whole;
+    public CropBox Crop { get; init; } = CropBox.Whole;
 
     /// <summary>0xRRGGBB: the lane's outline and the mark on its label.</summary>
     public int Colour { get; init; }
