@@ -3,6 +3,7 @@
     <Project Path="src/RetimeGrid.Core/RetimeGrid.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FakeYtDlp/FakeYtDlp.csproj" />
     <Project Path="tests/RetimeGrid.Tests/RetimeGrid.Tests.csproj" />
   </Folder>
 </Solution>

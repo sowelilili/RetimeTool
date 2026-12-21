@@ -25,7 +25,6 @@ public sealed unsafe class VideoFrame : IDisposable
         Layout = (AVPixelFormat)frame->format == AVPixelFormat.AV_PIX_FMT_NV12 ? PixelLayout.Nv12 : PixelLayout.I420;
         FullRange = frame->color_range == AVColorRange.AVCOL_RANGE_JPEG
                     || (AVPixelFormat)frame->format == AVPixelFormat.AV_PIX_FMT_YUVJ420P;
-        Bytes = Height * (StrideOf(0) + StrideOf(1) / 2 + StrideOf(2) / 2);
     }
 
     /// <summary>Which frame of the source this is.</summary>
@@ -40,8 +39,6 @@ public sealed unsafe class VideoFrame : IDisposable
     public PixelLayout Layout { get; }
 
     public bool FullRange { get; }
-
-    public int Bytes { get; }
 
     /// <summary>Plane 0 is Y; plane 1 is UV in NV12 and U in I420, whose plane 2 is V.</summary>
     public byte* Plane(int plane) => _frame->data[(uint)plane];

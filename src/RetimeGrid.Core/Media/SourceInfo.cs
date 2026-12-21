@@ -141,6 +141,34 @@ public sealed class SourceInfo
 
     /// <summary>The whole file as a lane part.</summary>
     public Part NewPart() => new(Path, First, End, (long)TimeBase.Num, (long)TimeBase.Den, [new Segment(First, End)]);
+
+    /// <summary>
+    /// A part's cuts on this file, for when it stands in for the one they were made on: the same
+    /// ones when the files have the same clock, otherwise the frames nearest in time. Null when
+    /// they do not fit into it.
+    /// </summary>
+    public Part? Adopt(Part part)
+    {
+        if (part.First == First && part.End == End && new Rational(part.TimeBaseNum, part.TimeBaseDen) == TimeBase
+            && part.Segments.All(s => HasFrameAt(s.In) && HasFrameAt(s.Out))) return part with { Path = Path };
+
+        var clock = new Rational(part.TimeBaseNum, part.TimeBaseDen);
+        long Move(long pts)
+        {
+            var time = (pts - part.First) * clock;
+            int frame = FrameAtTime(time);
+            if (frame + 1 <= FrameCount && time - TimeOf(frame) > TimeOf(frame + 1) - time) frame++;
+            return PtsOf(frame);
+        }
+
+        var moved = part.Segments.Select(s => new Segment(Move(s.In), Move(s.Out))).ToList();
+        for (int i = 0; i < moved.Count; i++)
+        {
+            if (moved[i].Out <= moved[i].In || (i > 0 && moved[i].In < moved[i - 1].Out)) return null;
+        }
+
+        return NewPart() with { Segments = new(moved) };
+    }
 }
 
 /// <summary>A file that cannot be read as video, with words for the person who opened it.</summary>

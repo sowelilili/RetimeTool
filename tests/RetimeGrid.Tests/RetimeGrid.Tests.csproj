@@ -23,6 +23,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\RetimeGrid.Core\RetimeGrid.Core.csproj" />
+
+    <!-- Built first so the tests can start it; nothing of it is referenced. -->
+    <ProjectReference Include="..\FakeYtDlp\FakeYtDlp.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 
 </Project>

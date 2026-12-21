@@ -24,13 +24,15 @@ public sealed class FrameServer : IDisposable
     private readonly SortedDictionary<int, VideoFrame> _frames = new();
     private readonly SourceInfo _source;
     private readonly DecodeMode _mode;
-    private readonly long _budget;
+
+    /// <summary>How many pictures are kept, and how many of them a run may be.</summary>
+    private readonly int _room;
+    private readonly int _run;
     private readonly Thread _thread;
 
     /// <summary>Frames the file lists and the decoder could not give; asking again would only ask for ever.</summary>
     private readonly HashSet<int> _missing = [];
 
-    private long _bytes;
     private int _target;
     private int _direction = 1;
     private int _version;
@@ -42,7 +44,12 @@ public sealed class FrameServer : IDisposable
     {
         _source = source;
         _mode = mode;
-        _budget = budget;
+
+        // Never fewer than the shortest run and the trail together, or frames would push each other
+        // out and be decoded again for ever; at 8K that is more than the budget, and has to be.
+        long size = Math.Max(1, source.Width * source.Height * 3L / 2);
+        _room = (int)Math.Clamp(budget / size, Trail + 8, 400);
+        _run = Math.Min(RunLength, _room - Trail - 2);
         _thread = new Thread(Run) { IsBackground = true, Name = $"decode {source.Name}" };
         _thread.Start();
     }
@@ -113,7 +120,12 @@ public sealed class FrameServer : IDisposable
                     version = _version;
                 }
 
-                bool finished = decoder.Decode(first, last, Keep, urgent ? Glimpse : null, () => Outdated(first, last, version));
+                var given = new HashSet<int>();
+                bool finished = decoder.Decode(first, last, frame =>
+                {
+                    given.Add(frame.Index);
+                    Keep(frame);
+                }, urgent ? Glimpse : null, () => Outdated(first, last, version));
                 IsHardware = decoder.IsHardware;
                 if (!finished) continue;
 
@@ -121,7 +133,7 @@ public sealed class FrameServer : IDisposable
                 {
                     for (int i = first; i <= last; i++)
                     {
-                        if (!_frames.ContainsKey(i) && Math.Abs(i - _target) <= RunLength) _missing.Add(i);
+                        if (!given.Contains(i)) _missing.Add(i);
                     }
                 }
             }
@@ -151,7 +163,7 @@ public sealed class FrameServer : IDisposable
             return true;
         }
 
-        int run = RunFrames;
+        int run = _run;
         int margin = run / 2;
         if (_direction >= 0)
         {
@@ -173,16 +185,6 @@ public sealed class FrameServer : IDisposable
     }
 
     private bool Settled(int frame) => _frames.ContainsKey(frame) || _missing.Contains(frame);
-
-    /// <summary>The run length this size of picture leaves room for.</summary>
-    private int RunFrames
-    {
-        get
-        {
-            long size = Math.Max(1, _source.Width * _source.Height * 3L / 2);
-            return (int)Math.Clamp(_budget / size - Trail - 2, 6, RunLength);
-        }
-    }
 
     /// <summary>True when the playhead has moved to a frame this run will not reach.</summary>
     private bool Outdated(int first, int last, int version)
@@ -206,10 +208,9 @@ public sealed class FrameServer : IDisposable
                 return;
             }
 
-            _bytes += frame.Bytes;
             if (frame.Index == _target) SetGlimpse(null);
 
-            while (_bytes > _budget && _frames.Count > 4)
+            while (_frames.Count > _room)
             {
                 // The far end goes, and the side the playhead is moving away from is always farther.
                 var low = _frames.First();
@@ -220,7 +221,6 @@ public sealed class FrameServer : IDisposable
 
                 var gone = below >= above ? low : high;
                 _frames.Remove(gone.Key);
-                _bytes -= gone.Value.Bytes;
                 gone.Value.Dispose();
             }
         }
@@ -257,7 +257,6 @@ public sealed class FrameServer : IDisposable
             foreach (var frame in _frames.Values) frame.Dispose();
             _frames.Clear();
             SetGlimpse(null);
-            _bytes = 0;
         }
     }
 }
