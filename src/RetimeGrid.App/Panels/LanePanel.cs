@@ -466,7 +466,9 @@ public static class LanePanel
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(3, 5));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(5, 4));
         float width = ImGui.GetContentRegionAvail().X;
-        bool wide = width > 640, roomy = width > 560;
+        
+        // What does not fit is still on the keyboard and the wheel.
+        bool wide = width > 640, roomy = width > 560, tens = width > 490;
 
         if (Ui.IconButton("in", Icons.First, "|<", "To the start (Home)")) view.GoToStart();
         ImGui.SameLine();
@@ -476,16 +478,24 @@ public static class LanePanel
             ImGui.SameLine();
         }
 
-        if (Small("-10", "Back ten frames (Shift+Left)")) view.Step(-10);
-        ImGui.SameLine();
+        if (tens)
+        {
+            if (Small("-10", "Back ten frames (Shift+Left)")) view.Step(-10);
+            ImGui.SameLine();
+        }
+
         if (Small("-1", "Back one frame (Left)")) view.Step(-1);
         ImGui.SameLine();
         if (Ui.IconButton("play", view.IsPlaying ? Icons.Pause : Icons.Play, view.IsPlaying ? "Pause" : "Play", "Play or pause (Space)", on: view.IsPlaying)) view.TogglePlay();
         ImGui.SameLine();
         if (Small("+1", "On one frame (Right)")) view.Step(1);
         ImGui.SameLine();
-        if (Small("+10", "On ten frames (Shift+Right)")) view.Step(10);
-        ImGui.SameLine();
+        if (tens)
+        {
+            if (Small("+10", "On ten frames (Shift+Right)")) view.Step(10);
+            ImGui.SameLine();
+        }
+
         if (roomy)
         {
             if (Small("+1s", "On one second (Ctrl+Right)")) view.StepSeconds(1);

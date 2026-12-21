@@ -40,6 +40,7 @@ public sealed class AppWindow : GameWindow
         {
             ClientSize = new OpenTK.Mathematics.Vector2i(width, height),
             Location = x is { } left && y is { } top ? new OpenTK.Mathematics.Vector2i(left, top) : null,
+            MinimumClientSize = new OpenTK.Mathematics.Vector2i(WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight),
             Title = "Retime Grid",
             Icon = MakeIcon(),
             APIVersion = new Version(3, 3),
