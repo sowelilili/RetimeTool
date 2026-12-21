@@ -263,13 +263,14 @@ public static class LanePanel
         ImGui.Separator();
         if (ImGui.MenuItem("Copy retime", "Ctrl+C", false, view.Timing is not null)) Copy(state, view);
         if (ImGui.MenuItem("Go to a time or frame...", "G", false, view.Timeline is not null)) GoToDialog.Open(view.Index);
+        SendItems(state, view);
         if (ImGui.MenuItem("Undo all cuts in this video", string.Empty, false, view.Timeline is not null) && view.Timeline is { } timeline)
         {
             int part = timeline.Locate(view.Place).Piece.Part;
             session.Apply(view.Index, LaneEdits.WithPart(lane, part, LaneEdits.Whole(lane.Parts[part])));
         }
 
-        if (ImGui.MenuItem("Redo", "Ctrl+Y", false, session.CanRedo(view.Index))) session.Redo(view.Index);
+        if (ImGui.MenuItem("Redo", "Ctrl+Y", false, session.CanRedo(view.Index))) state.Redo(view.Index);
 
         ImGui.Separator();
         ImGui.AlignTextToFramePadding();
@@ -294,6 +295,16 @@ public static class LanePanel
         if (ImGui.MenuItem("Replace with...")) state.Ask(FileDialog.OpenAsync("Replace the video", FileDialog.Videos, state.Settings.LastVideoFolder, false), files => state.AddFile(view.Index, files[0], append: false));
         if (ImGui.MenuItem("Remove from the comparison")) state.ClearLane(view.Index);
         ImGui.EndPopup();
+    }
+
+    /// <summary>The menu items that give the marked range a panel of its own, for each menu that has them.</summary>
+    public static void SendItems(AppState state, LaneView view)
+    {
+        string? reason = view.Selection is null ? "Mark a range first: Shift+drag on the timeline, or A and B at the playhead" : state.NoPanel;
+        if (ImGui.MenuItem("Move marked range to a new panel", "Shift+X", false, reason is null)) state.SendSelection(view, move: true);
+        Ui.Tooltip(reason ?? "Cuts it out here and shows it as a video of its own, to be compared");
+        if (ImGui.MenuItem("Copy marked range to a new panel", string.Empty, false, reason is null)) state.SendSelection(view, move: false);
+        Ui.Tooltip(reason ?? "Shows it as a video of its own and leaves this one as it is");
     }
 
     private static void DrawVolume(AppState state, LaneView view)
@@ -458,7 +469,8 @@ public static class LanePanel
         float width = ImGui.GetContentRegionAvail().X;
         
         // What does not fit is still on the keyboard and the wheel.
-        bool wide = width > 640, roomy = width > 560, tens = width > 490;
+        bool wide = width > 640, roomy = width > 560, tens = width > 510;
+        float gap = tens ? 10 : 6;
 
         if (Ui.IconButton("in", Icons.First, "|<", "To the start (Home)")) view.GoToStart();
         ImGui.SameLine();
@@ -494,7 +506,7 @@ public static class LanePanel
 
         if (Ui.IconButton("out", Icons.Last, ">|", "To the end (End)")) view.GoToEnd();
 
-        ImGui.SameLine(0, 10);
+        ImGui.SameLine(0, gap);
         if (Ui.MainButton(wide ? "Set start" : "Start")) view.SetStart();
         Ui.Tooltip("The frame on the screen becomes the first one shown (I or [)");
         ImGui.SameLine();
@@ -502,15 +514,25 @@ public static class LanePanel
         Ui.Tooltip("The frame on the screen becomes the end: the time stops the instant it appears (O or ]). "
                    + "To time up to the very end of the video, step past its last frame first.");
 
-        ImGui.SameLine(0, 10);
+        ImGui.SameLine(0, gap);
         if (Small("A", "Mark the beginning of a cut: the first frame to go (A). Or Shift+drag on the timeline.")) view.Mark(end: false);
         ImGui.SameLine();
         if (Small("B", "Mark the end of a cut: the first frame that stays (B)")) view.Mark(end: true);
         ImGui.SameLine();
         if (Ui.IconButton("cut", Icons.Cut, "Cut", "Take the marked range out, to remove a load for example (X)", view.Selection is not null)) view.CutSelection();
+        ImGui.SameLine(0, 1);
+        ImGui.BeginDisabled(view.Selection is null);
+        if (ImGui.Button((ImGuiController.HasIcons ? Icons.Down : "v") + "##send", new Vector2(18, 0))) ImGui.OpenPopup("##sendmenu");
+        ImGui.EndDisabled();
+        Ui.Tooltip("Move or copy the marked range to a new panel");
+        if (ImGui.BeginPopup("##sendmenu"))
+        {
+            SendItems(state, view);
+            ImGui.EndPopup();
+        }
 
-        ImGui.SameLine(0, 10);
-        if (Ui.IconButton("undo", Icons.Undo, "Undo", "Undo the last change to this video (Ctrl+Z)", state.Session.CanUndo(view.Index))) state.Session.Undo(view.Index);
+        ImGui.SameLine(0, gap);
+        if (Ui.IconButton("undo", Icons.Undo, "Undo", "Undo the last change to this video (Ctrl+Z)", state.Session.CanUndo(view.Index))) state.Undo(view.Index);
         ImGui.SameLine();
         if (Ui.IconButton("mute", view.Lane.Muted ? Icons.Mute : Icons.Volume, view.Lane.Muted ? "Unmute" : "Mute", "Sound on or off (M); the volume is in the menu", on: view.Lane.Muted)) ToggleMute(state, view);
         if (width > 700)

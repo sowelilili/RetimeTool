@@ -292,6 +292,84 @@ public sealed class AppState : IDisposable
         Focus = b;
     }
 
+    // ------------------------------------------------------------------ one stretch, one panel
+
+    /// <summary>Why a stretch cannot go to a panel of its own, or null when it can.</summary>
+    public string? NoPanel => FirstEmpty is null ? "All four panels have a video: remove one to make room" : null;
+
+    /// <summary>Puts the marked range of a lane into the first empty panel, and takes it out of the lane or leaves it there.</summary>
+    public void SendSelection(LaneView view, bool move)
+    {
+        if (view.Timeline is not { } timeline || view.Selection is not { } range)
+        {
+            Toast(NoticeKind.Info, "Mark a range first: Shift+drag on the timeline, or A and B at the playhead");
+            return;
+        }
+
+        if (!move)
+        {
+            if (Send(view, range.From, range.Until, null)) view.ClearSelection();
+            return;
+        }
+
+        if (RangeEdits.Cut(timeline, view.Lane, range.From, range.Until) is not { } rest)
+        {
+            Toast(NoticeKind.Warning, "That is all this lane shows, so nothing would be left of it. Copy it to a new panel instead.");
+            return;
+        }
+
+        if (!Send(view, range.From, range.Until, rest)) return;
+        view.ClearSelection();
+        view.Tick();
+        view.Go(range.From);
+    }
+
+    /// <summary>Puts the cut-out section at a place into the first empty panel. The lane stays as it is.</summary>
+    public void SendSection(LaneView view, int place)
+    {
+        if (view.Timeline is { } timeline && RangeEdits.SectionAt(timeline, place) is var (from, until)) Send(view, from, until, null);
+    }
+
+    /// <param name="rest">What the lane is from now on, or null to leave it.</param>
+    private bool Send(LaneView view, int from, int until, Lane? rest)
+    {
+        if (FirstEmpty is not { } target)
+        {
+            Toast(NoticeKind.Warning, NoPanel!);
+            return false;
+        }
+
+        // The picture, the volume and the mute come along; the colour tells the two apart.
+        var taken = Lanes.Where(l => !l.Lane.IsEmpty).Select(l => RenderPlan.Name(l.Lane, l.Index));
+        var sent = view.Lane with
+        {
+            Parts = RangeEdits.Take(view.Timeline!, view.Lane, from, until),
+            Label = RangeEdits.LabelFor(RenderPlan.Name(view.Lane, view.Index), taken),
+            Colour = Lane.DefaultColour(target.Index),
+        };
+
+        // A range that was cut out already leaves the lane unchanged when it is moved.
+        if (rest is null || rest == view.Lane) Session.Apply(target.Index, sent);
+        else Session.ApplyBoth(view.Index, rest, target.Index, sent);
+        target.Tick();
+        target.ShowAll();
+        target.GoToStart();
+        Focus = target.Index;
+        return true;
+    }
+
+    /// <summary>Undoes in a lane, and in the other one when both halves of a move are the last thing done.</summary>
+    public void Undo(int lane)
+    {
+        int? partner = Session.UndoPartner(lane);
+        Session.Undo(lane);
+
+        // The panel a move had made is gone with it: the keyboard goes back to where the move came from.
+        if (partner is { } other && Session[lane].IsEmpty) Focus = other;
+    }
+
+    public void Redo(int lane) => Session.Redo(lane);
+
     // ------------------------------------------------------------------ projects
 
     /// <summary>What to do once the user has decided about unsaved changes; null when nothing is being asked.</summary>

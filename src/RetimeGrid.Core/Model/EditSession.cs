@@ -3,16 +3,22 @@ namespace RetimeGrid.Core.Model;
 /// <summary>
 /// The open project and its undo history. Undo belongs to a lane: the four videos are worked on one
 /// at a time, and undoing a cut in one must not reach over and undo the last thing done in another.
+/// The one edit that changes two lanes, moving a stretch from one to the other, leaves a half in each
+/// history. Undoing either takes the other with it, as long as nothing was done there since.
 /// </summary>
 public sealed class EditSession
 {
     /// <summary>Lanes are small records that share their parts, so this is a bound on tidiness, not memory.</summary>
     private const int Depth = 500;
 
-    private readonly LinkedList<Lane>[] _undo = [new(), new(), new(), new()];
-    private readonly Stack<Lane>[] _redo = [new(), new(), new(), new()];
+    /// <summary>A lane to go back or forward to. Two halves of one edit have the same link; 0 is none.</summary>
+    private readonly record struct Step(Lane Lane, int Link);
+
+    private readonly LinkedList<Step>[] _undo = [new(), new(), new(), new()];
+    private readonly Stack<Step>[] _redo = [new(), new(), new(), new()];
     private readonly string?[] _mergeKey = new string?[Lane.Count];
 
+    private int _links;
     private Project _saved;
 
     public EditSession(Project? project = null)
@@ -45,8 +51,7 @@ public sealed class EditSession
         bool merge = mergeKey is not null && mergeKey == _mergeKey[lane] && _undo[lane].Count > 0;
         if (!merge)
         {
-            _undo[lane].AddLast(current);
-            if (_undo[lane].Count > Depth) _undo[lane].RemoveFirst();
+            Remember(lane, new Step(current, 0));
         }
 
         _redo[lane].Clear();
@@ -54,25 +59,76 @@ public sealed class EditSession
         Set(Project.WithLane(lane, next));
     }
 
+    /// <summary>Replaces two lanes as one edit.</summary>
+    public void ApplyBoth(int a, Lane nextA, int b, Lane nextB)
+    {
+        int link = ++_links;
+        foreach (var (lane, next) in new[] { (a, nextA), (b, nextB) })
+        {
+            Remember(lane, new Step(Project.Lanes[lane], link));
+            _redo[lane].Clear();
+            _mergeKey[lane] = null;
+            Set(Project.WithLane(lane, next));
+        }
+    }
+
+    private void Remember(int lane, Step step)
+    {
+        _undo[lane].AddLast(step);
+        if (_undo[lane].Count > Depth) _undo[lane].RemoveFirst();
+    }
+
+    /// <summary>The lane that Undo in this one would change too, or null.</summary>
+    public int? UndoPartner(int lane) =>
+        _undo[lane].Last?.Value.Link is > 0 and var link ? Other(lane, i => _undo[i].Last?.Value.Link == link) : null;
+
+    /// <summary>The lane that Redo in this one would change too, or null.</summary>
+    public int? RedoPartner(int lane) =>
+        _redo[lane].TryPeek(out var step) && step.Link > 0 ? Other(lane, i => _redo[i].TryPeek(out var other) && other.Link == step.Link) : null;
+
+    private static int? Other(int lane, Func<int, bool> matches)
+    {
+        for (int i = 0; i < Lane.Count; i++)
+        {
+            if (i != lane && matches(i)) return i;
+        }
+
+        return null;
+    }
+
     public void EndMerge(int lane) => _mergeKey[lane] = null;
 
     public bool Undo(int lane)
     {
-        if (_undo[lane].Last is not { } previous) return false;
-        _undo[lane].RemoveLast();
-        _redo[lane].Push(Project.Lanes[lane]);
-        _mergeKey[lane] = null;
-        Set(Project.WithLane(lane, previous.Value));
+        if (_undo[lane].Count == 0) return false;
+        if (UndoPartner(lane) is { } partner) Back(partner);
+        Back(lane);
         return true;
+
+        void Back(int i)
+        {
+            var step = _undo[i].Last!.Value;
+            _undo[i].RemoveLast();
+            _redo[i].Push(step with { Lane = Project.Lanes[i] });
+            _mergeKey[i] = null;
+            Set(Project.WithLane(i, step.Lane));
+        }
     }
 
     public bool Redo(int lane)
     {
-        if (!_redo[lane].TryPop(out var next)) return false;
-        _undo[lane].AddLast(Project.Lanes[lane]);
-        _mergeKey[lane] = null;
-        Set(Project.WithLane(lane, next));
+        if (_redo[lane].Count == 0) return false;
+        if (RedoPartner(lane) is { } partner) Forward(partner);
+        Forward(lane);
         return true;
+
+        void Forward(int i)
+        {
+            var step = _redo[i].Pop();
+            _undo[i].AddLast(step with { Lane = Project.Lanes[i] });
+            _mergeKey[i] = null;
+            Set(Project.WithLane(i, step.Lane));
+        }
     }
 
     /// <summary>Exchanges two lanes together with their histories, so undo still belongs to the video.</summary>

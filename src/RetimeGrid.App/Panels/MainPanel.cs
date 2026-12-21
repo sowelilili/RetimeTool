@@ -206,11 +206,11 @@ public sealed class MainPanel : IDisposable
         if (view.Lane.IsEmpty && !state.Session.CanUndo(view.Index) && !state.Session.CanRedo(view.Index)) return;
         if (ctrl && Key(ImGuiKey.Z, true))
         {
-            if (shift) state.Session.Redo(view.Index);
-            else state.Session.Undo(view.Index);
+            if (shift) state.Redo(view.Index);
+            else state.Undo(view.Index);
         }
 
-        if (ctrl && Key(ImGuiKey.Y, true)) state.Session.Redo(view.Index);
+        if (ctrl && Key(ImGuiKey.Y, true)) state.Redo(view.Index);
         if (ctrl && Key(ImGuiKey.C)) LanePanel.Copy(state, view);
         if (view.Cropping && (Key(ImGuiKey.Escape) || Key(ImGuiKey.Enter) || Key(ImGuiKey.KeypadEnter)))
         {
@@ -242,7 +242,8 @@ public sealed class MainPanel : IDisposable
         if (Key(ImGuiKey.O) || Key(ImGuiKey.RightBracket)) view.SetEnd();
         if (Key(ImGuiKey.A)) view.Mark(end: false);
         if (Key(ImGuiKey.B)) view.Mark(end: true);
-        if (Key(ImGuiKey.X) || Key(ImGuiKey.Delete)) view.CutSelection();
+        if (Key(ImGuiKey.X) && shift) state.SendSelection(view, move: true);
+        else if (Key(ImGuiKey.X) || Key(ImGuiKey.Delete)) view.CutSelection();
         if (Key(ImGuiKey.G) && view.Timeline is not null) GoToDialog.Open(view.Index);
         if (Key(ImGuiKey.M)) LanePanel.ToggleMute(state, view);
         if (Key(ImGuiKey.Escape)) view.ClearSelection();

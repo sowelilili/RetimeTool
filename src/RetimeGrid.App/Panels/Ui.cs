@@ -186,5 +186,6 @@ public static class Icons
     public const string Crop = "\uE7A8";
     public const string Cut = "\uE8C6";
     public const string Copy = "\uE8C8";
+    public const string Down = "\uE70D";
     public const string Close = "\uE711";
 }

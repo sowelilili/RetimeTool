@@ -83,6 +83,49 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Contains("place=130 ", output);
     }
 
+    /// <summary>One lane of frames 100 to 700 without 300 to 400; the timeline runs from x = 17 to 1137 over 1300 frames.</summary>
+    private string Project(int lanes = 1)
+    {
+        string file = Path.Combine(_folder, $"move{lanes}.rgrid");
+        var lane = Grid.Lane("Bob", new Grid.Cut(media.H264At60, 100, 300), new Grid.Cut(media.H264At60, 400, 700)) with { Crop = new CropBox(0, 0, 0.5, 1), Volume = 0.5, Muted = true };
+        ProjectFile.Save(Grid.Project(Grid.Settings, [.. Enumerable.Repeat(lane, lanes)]), file);
+        return file;
+    }
+
+    /// <summary>The first whole pixel of a frame; there are a few more frames than pixels.</summary>
+    private static string X(int frame) => ((int)Math.Ceiling(17 + frame * 1120 / 1300.0)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void A_marked_range_moves_to_a_new_panel_and_back()
+    {
+        string mark = $"drag {X(200)} 700 {X(500)} 700 shift; key shift+X";
+        var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", mark, "--open", Project());
+        Assert.True(code == 0, output);
+        Assert.Contains("[1 \"Bob\" time=5.000 frames=300 ", output);
+        Assert.Contains("[2 \"Bob (cut)\" time=3.333 frames=200 place=200 exact=True pieces=2 crop=0,0,160,180 ", output);
+        Assert.Contains("muted=True] focus=2", output);
+
+        // Undone in the new panel, where the keyboard is, both are as they were.
+        (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", mark + "; key ctrl+Z", "--open", Project());
+        Assert.True(code == 0, output);
+        Assert.Contains("lanes=1 [1 \"Bob\" time=8.333 frames=500 ", output);
+        Assert.Contains("focus=1", output);
+    }
+
+    [Fact]
+    public void What_cannot_be_moved_is_refused_with_a_reason()
+    {
+        var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", $"drag {X(50)} 700 {X(800)} 700 shift; key shift+X", "--open", Project());
+        Assert.True(code == 0, output);
+        Assert.Contains("lanes=1 [1 \"Bob\" time=8.333 ", output);
+        Assert.Contains("nothing would be left", output);
+
+        (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", "drag 200 320 300 320 shift; key shift+X", "--open", Project(4));
+        Assert.True(code == 0, output);
+        Assert.Contains("[1 \"Bob\" time=8.333 ", output);
+        Assert.Contains("remove one to make room", output);
+    }
+
     [Fact]
     public void The_last_session_comes_back_and_a_missing_file_is_only_missing()
     {

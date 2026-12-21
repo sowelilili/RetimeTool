@@ -23,6 +23,8 @@ against its published checksum.
    copies the retime with frames, timestamps and fps for a moderator.
 3. To take out a load, Shift+drag over it on the timeline, or mark its first frame with A and the
    first frame after it with B, then press X. Right-click a cut to put it back.
+   To compare a part with something instead, mark it and press Shift+X: it moves to a panel of its own.
+   The arrow beside the scissors and the right-click menu also copy it, or open what was cut out before.
 4. **Preview comparison** plays the result, **Export** writes it.
 
 Under **...** in each lane: append another recording, crop the picture, change places, volume.
@@ -61,9 +63,10 @@ They work on the lane with the blue outline; 1 to 4 choose it.
 | Home, End | start and end of the run |
 | I or [, O or ] | set start, set end |
 | A, B, X | mark the beginning and end of a cut, cut it |
+| Shift+X | move the marked range to a new panel |
 | G | go to a time or a frame |
 | M | mute |
-| Ctrl+Z, Ctrl+Y | undo, redo, for this lane only |
+| Ctrl+Z, Ctrl+Y | undo, redo, for this lane only; a move between two lanes is undone in both, unless the other was changed since |
 | Ctrl+C | copy the retime |
 | P | preview the comparison |
 | Ctrl+S, Ctrl+O, Ctrl+E | save, open, export |

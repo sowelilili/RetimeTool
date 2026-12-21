@@ -335,26 +335,13 @@ public sealed class LaneView(AppState state) : IDisposable
             return;
         }
 
-        var parts = new List<Part>();
-        foreach (var piece in timeline.Pieces)
-        {
-            var part = Lane.Parts[piece.Part];
-            if (range.From < piece.EndFrame && range.Until > piece.FirstFrame)
-            {
-                var source = piece.Source;
-                part = LaneEdits.Cut(part, source.PtsOf(Math.Max(0, range.From - piece.FirstFrame)), source.PtsOf(Math.Min(source.FrameCount, range.Until - piece.FirstFrame)));
-            }
-
-            if (part is not null) parts.Add(part);
-        }
-
-        if (parts.Count == 0)
+        if (RangeEdits.Cut(timeline, Lane, range.From, range.Until) is not { } rest)
         {
             state.Toast(NoticeKind.Warning, "That would cut away everything");
             return;
         }
 
-        state.Session.Apply(Index, Lane with { Parts = new(parts) });
+        state.Session.Apply(Index, rest);
         ClearSelection();
         Go(range.From);
     }

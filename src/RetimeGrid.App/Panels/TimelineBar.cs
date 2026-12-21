@@ -152,8 +152,15 @@ public static class TimelineBar
             if (ImGui.MenuItem("Set end here")) view.SetEnd(_menuPlace);
             bool cut = _menuPlace < timeline.End && !timeline.IsKept(_menuPlace);
             if (ImGui.MenuItem("Put this cut back", string.Empty, false, cut)) view.Restore(_menuPlace);
+            if (cut)
+            {
+                if (ImGui.MenuItem("Open this cut in a new panel", string.Empty, false, state.NoPanel is null)) state.SendSection(view, _menuPlace);
+                Ui.Tooltip(state.NoPanel ?? "Shows the cut-out section as a video of its own; this one stays as it is");
+            }
+
             ImGui.Separator();
             if (ImGui.MenuItem("Cut the marked range", "X", false, view.Selection is not null)) view.CutSelection();
+            LanePanel.SendItems(state, view);
             if (ImGui.MenuItem("Clear the mark", string.Empty, false, view.Selection is not null || view.MarkFrom is not null)) view.ClearSelection();
             ImGui.Separator();
             if (ImGui.MenuItem("Show all of it")) view.ShowAll();
