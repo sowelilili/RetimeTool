@@ -27,6 +27,7 @@ public static unsafe class FFmpegLibrary
             // The full path, and nothing else: an ffmpeg of another release on the PATH must not be picked up.
             ffmpeg.RootPath = folder;
             DynamicallyLoadedBindings.ThrowErrorIfFunctionNotFound = true;
+            DynamicallyLoadedBindings.FunctionResolver = new Resolver();
             DynamicallyLoadedBindings.Initialize();
 
             uint codec = ffmpeg.avcodec_version() >> 16;
@@ -45,6 +46,20 @@ public static unsafe class FFmpegLibrary
         {
             throw new MediaException($"The FFmpeg libraries could not be loaded from {folder}: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// The bindings' own way of loading goes through the system's code page, and does not find a
+    /// folder that has letters from outside it in its name. This one takes any path.
+    /// </summary>
+    private sealed class Resolver : FunctionResolverBase
+    {
+        protected override string GetNativeLibraryName(string libraryName, int version) => $"{libraryName}-{version}.dll";
+
+        protected override IntPtr LoadNativeLibrary(string libraryName) => NativeLibrary.TryLoad(libraryName, out var library) ? library : IntPtr.Zero;
+
+        protected override IntPtr FindFunctionPointer(IntPtr nativeLibraryHandle, string functionName) =>
+            NativeLibrary.TryGetExport(nativeLibraryHandle, functionName, out var function) ? function : IntPtr.Zero;
     }
 
     public static string Describe(int error)
