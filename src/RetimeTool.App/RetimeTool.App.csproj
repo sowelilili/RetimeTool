@@ -12,6 +12,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Product>Retime Tool</Product>
+    <AssemblyTitle>Retime Tool</AssemblyTitle>
+    <ApplicationIcon>..\..\packaging\icon.ico</ApplicationIcon>
+    <!-- A release is built with the version of its tag. Any other build has this one, and does not name it. -->
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

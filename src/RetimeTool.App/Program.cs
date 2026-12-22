@@ -65,7 +65,7 @@ for (int i = 0; i < args.Length; i++)
 
             break;
         case "--help" or "-h":
-            Console.WriteLine("Retime Tool: retimes speedruns to the frame and compares up to four of them");
+            Console.WriteLine($"{AppVersion.Name}: retimes speedruns to the frame and compares up to four of them");
             Console.WriteLine("  <files>                 videos to load, or one .retime project");
             Console.WriteLine("  --open <files>          the same");
             Console.WriteLine("  --data-dir <path>       keep settings and the session there (default %APPDATA%\\RetimeTool)");

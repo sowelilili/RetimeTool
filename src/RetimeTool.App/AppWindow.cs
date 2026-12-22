@@ -2,7 +2,6 @@ using System.Numerics;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
-using OpenTK.Windowing.Common.Input;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using RetimeTool.App.Panels;
@@ -25,6 +24,10 @@ public sealed class AppWindow : GameWindow
     {
         _state = state;
         _headless = headless;
+        unsafe
+        {
+            WindowIcons.Apply(GLFW.GetWin32Window(WindowPtr));
+        }
     }
 
     /// <summary>Set when a frame threw, so the caller can report a non-zero exit code.</summary>
@@ -41,8 +44,7 @@ public sealed class AppWindow : GameWindow
             ClientSize = new OpenTK.Mathematics.Vector2i(width, height),
             Location = x is { } left && y is { } top ? new OpenTK.Mathematics.Vector2i(left, top) : null,
             MinimumClientSize = new OpenTK.Mathematics.Vector2i(WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight),
-            Title = "Retime Tool",
-            Icon = MakeIcon(),
+            Title = AppVersion.Name,
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core,
             Flags = ContextFlags.ForwardCompatible,
@@ -52,29 +54,6 @@ public sealed class AppWindow : GameWindow
             // A run nobody is watching does not take the keyboard from whoever is at the machine.
             StartFocused = !headless.IsHeadless,
         };
-    }
-
-    /// <summary>Four cells in the lanes' colours, the last one finished.</summary>
-    private static WindowIcon MakeIcon()
-    {
-        const int size = 32;
-        var pixels = new byte[size * size * 4];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                bool line = x is 0 or 15 or 16 or 31 || y is < 5 or 15 or 16 or > 26;
-                int lane = (x > 15 ? 1 : 0) + (y > 15 ? 2 : 0);
-                int rgb = line ? 0x1B1D24 : lane == 3 ? 0x000000 : Core.Model.Lane.DefaultColour(lane);
-                int at = (y * size + x) * 4;
-                pixels[at] = (byte)(rgb >> 16);
-                pixels[at + 1] = (byte)(rgb >> 8);
-                pixels[at + 2] = (byte)rgb;
-                pixels[at + 3] = y is < 3 or > 28 ? (byte)0 : (byte)255;
-            }
-        }
-
-        return new WindowIcon(new OpenTK.Windowing.Common.Input.Image(size, size, pixels));
     }
 
     /// <summary>The desktop's monitors, primary first, as their work areas.</summary>
@@ -157,7 +136,7 @@ public sealed class AppWindow : GameWindow
             return;
         }
 
-        string title = $"{_state.Title}{(_state.Session.IsDirty ? "*" : string.Empty)} - Retime Tool";
+        string title = $"{_state.Title}{(_state.Session.IsDirty ? "*" : string.Empty)} - {AppVersion.Name}";
         if (Title != title) Title = title;
         if (last) Close();
     }
