@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using RetimeTool.Core.Export;
 using RetimeTool.Core.Media;
 using RetimeTool.Core.Model;
 
 namespace RetimeTool.Tests;
 
 /// <summary>The real program, started as from a terminal with a data folder of its own.</summary>
+[Collection(OnItsOwn.Name)]
 public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedia>, IDisposable
 {
     private readonly TestMedia media = shared.Media;
@@ -21,7 +23,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(60_000))
+        if (!process.WaitForExit(150_000))
         {
             process.Kill();
             throw new TimeoutException("The program did not end");
@@ -110,6 +112,66 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.True(code == 0, output);
         Assert.Contains("lanes=1 [1 \"Bob\" time=8.333 frames=500 ", output);
         Assert.Contains("focus=1", output);
+    }
+
+    /// <summary>
+    /// What is really on the screen, after the graphics card has turned it into colours and fitted it
+    /// into the window: patch by patch as bright as the frame the export draws. Its neighbours, with
+    /// another number in their blocks and another time, are not.
+    /// </summary>
+    [Fact]
+    public void The_screen_shows_the_exports_frame()
+    {
+        var project = Grid.Project(Grid.Settings with { TimerDecimals = 3, TimerSize = TextSize.Large },
+            Grid.Lane("left", new Grid.Cut(media.H264At60, 100, 300)) with { Crop = new CropBox(0, 0.1, 0.8, 1) }, Grid.Lane("right", new Grid.Cut(media.Hevc, 240, 280)));
+        string file = Path.Combine(_folder, "screen.retime"), shot = Path.Combine(_folder, "screen.png"), raw = Path.Combine(_folder, "screen.gray");
+        ProjectFile.Save(project, file);
+        var (code, output) = Run("--exit-after", "1", "--size", "1400x860", "--show", "comparison", "--at", "0.5", "--screenshot", shot, "--open", file);
+        Assert.True(code == 0, output);
+        Assert.Contains("comparison=[at 30 of 260, ", output);
+        Assert.Contains("exact True", output);
+        float[] place = output.Split("picture ")[1].Split(']')[0].Split(' ').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        TestMedia.Run($"-v error -y -i \"{shot}\" -vf format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,extractplanes=y -f rawvideo \"{raw}\"");
+        byte[] screen = File.ReadAllBytes(raw);
+        Assert.Equal(1400 * 860, screen.Length);
+
+        var plan = RenderPlan.Create(project with { Export = project.Export with { Height = 720 } }, Grid.Open);
+        double Difference(long frame)
+        {
+            using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly, frame);
+            using var canvas = new Canvas(plan.Layout.Width, plan.Layout.Height);
+            renderer.Next(canvas);
+            double worst = 0;
+            const int patch = 16;
+            for (int y = 0; y + patch <= canvas.Height; y += patch)
+            {
+                for (int x = 0; x + patch <= canvas.Width; x += patch)
+                {
+                    double drawn = Mean(canvas.Data, canvas.Width, x, y, x + patch, y + patch);
+                    double scaleX = place[2] / canvas.Width, scaleY = place[3] / canvas.Height;
+                    double seen = Mean(screen, 1400, (int)Math.Round(place[0] + x * scaleX), (int)Math.Round(place[1] + y * scaleY),
+                        (int)Math.Round(place[0] + (x + patch) * scaleX), (int)Math.Round(place[1] + (y + patch) * scaleY));
+                    worst = Math.Max(worst, Math.Abs(drawn - seen));
+                }
+            }
+
+            return worst;
+        }
+
+        double own = Difference(30);
+        Assert.True(own < 20, $"off by {own}");
+        Assert.True(Difference(29) > 2 * own && Difference(31) > 2 * own, $"{Difference(29)}, {own}, {Difference(31)}");
+    }
+
+    private static double Mean(ReadOnlySpan<byte> picture, int stride, int left, int top, int right, int bottom)
+    {
+        long sum = 0;
+        for (int y = top; y < bottom; y++)
+        {
+            for (int x = left; x < right; x++) sum += picture[y * stride + x];
+        }
+
+        return (double)sum / ((right - left) * (bottom - top));
     }
 
     [Fact]

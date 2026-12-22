@@ -5,22 +5,17 @@ using RetimeTool.Core.Timing;
 
 namespace RetimeTool.App.Panels;
 
-/// <summary>The comparison as it will be exported, played by the export's own renderer.</summary>
+/// <summary>The comparison as it will be exported, put together by the export's own composer.</summary>
 public sealed class ComparisonPanel : IDisposable
 {
     private readonly YuvTexture _texture = new();
-    private ComparisonPlayer? _of;
-    private long _shown = -1;
+
+    /// <summary>Where in the window the picture was drawn last, for whoever looks at a screenshot.</summary>
+    public static (Vector2 At, Vector2 Size) Picture { get; private set; }
 
     public void Draw(AppState state, ComparisonPlayer player)
     {
-        if (_of != player)
-        {
-            _of = player;
-            _shown = -1;
-        }
-
-        player.Tick(ref _shown, _texture.Upload);
+        player.Tick(_texture.Upload);
 
         var plan = player.Plan;
         float row = ImGui.GetFrameHeight();
@@ -28,17 +23,24 @@ public sealed class ComparisonPanel : IDisposable
         var origin = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(origin, origin + room, Ui.Pack(0x15171C), 3);
-        if (_shown >= 0)
+        if (player.ShownFrame >= 0)
         {
             float scale = Math.Min(room.X / plan.Layout.Width, room.Y / plan.Layout.Height);
             var size = new Vector2(plan.Layout.Width, plan.Layout.Height) * scale;
             var at = origin + (room - size) / 2;
+            Picture = (at, size);
             draw.AddImage(_texture.Texture, at, at + size);
             draw.AddRect(at - Vector2.One, at + size + Vector2.One, Ui.Pack(0x4A4E58));
+            if (!player.IsExact)
+            {
+                // As in the lanes: a stand-in is said to be one.
+                draw.AddRectFilled(at + new Vector2(8, 8), at + new Vector2(94, 30), Ui.Pack(0x000000, 0.6f), 4);
+                draw.AddText(at + new Vector2(16, 11), Ui.Pack(0xFFD37A), "seeking...");
+            }
         }
 
         if (player.Error is { } error) draw.AddText(origin + new Vector2(12, 12), Ui.Pack(0xFF9A8A), error);
-        else if (_shown < 0) draw.AddText(origin + room / 2 - new Vector2(30, 8), Ui.Pack(0x9AA0AC), "Drawing");
+        else if (player.ShownFrame < 0) draw.AddText(origin + room / 2 - new Vector2(30, 8), Ui.Pack(0x9AA0AC), "Drawing");
         if (ImGui.InvisibleButton("##grid", room)) Toggle(player);
 
         // The whole length, with a mark where each video finishes.

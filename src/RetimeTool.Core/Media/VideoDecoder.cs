@@ -47,6 +47,7 @@ public sealed unsafe class VideoDecoder : IDisposable
     {
         FFmpegLibrary.EnsureLoaded();
         _source = source;
+        Mode = mode;
         _threads = threads;
         _pickFormat = PickFormat;
         _packet = ffmpeg.av_packet_alloc();
@@ -71,25 +72,29 @@ public sealed unsafe class VideoDecoder : IDisposable
 
     public SourceInfo Source => _source;
 
+    /// <summary>How it was asked to decode, which is not always how it does.</summary>
+    public DecodeMode Mode { get; }
+
     /// <summary>True while the graphics card is doing the decoding.</summary>
     public bool IsHardware { get; private set; }
 
     /// <summary>
     /// Decodes from <paramref name="first"/> to <paramref name="last"/> inclusive and hands each
     /// frame over, in order, to keep or to dispose. Frames decoded on the way there are not handed
-    /// over, except that <paramref name="glimpse"/> gets the first one after a jump: something to
-    /// show while the wanted one is still coming.
+    /// over, except that <paramref name="glimpse"/> gets those that <paramref name="passing"/> says
+    /// yes to: something to show while the wanted one is still coming. They are whole pictures too,
+    /// each with its own number.
     /// </summary>
     /// <param name="wanted">Says which frames of the range are worth handing over; the others are decoded and dropped, which saves copying them.</param>
     /// <returns>False when <paramref name="abandon"/> said to stop before the last frame.</returns>
-    public bool Decode(int first, int last, Action<VideoFrame> sink, Action<VideoFrame>? glimpse = null, Func<bool>? abandon = null, Func<int, bool>? wanted = null)
+    public bool Decode(int first, int last, Action<VideoFrame> sink, Action<VideoFrame>? glimpse = null, Func<bool>? abandon = null, Func<int, bool>? wanted = null, Func<int, bool>? passing = null)
     {
         first = Math.Clamp(first, 0, _source.FrameCount - 1);
         last = Math.Clamp(last, first, _source.FrameCount - 1);
 
         try
         {
-            return DecodeRange(first, last, sink, glimpse, abandon, wanted);
+            return DecodeRange(first, last, sink, glimpse, abandon, wanted, passing);
         }
         catch (MediaException) when (IsHardware)
         {
@@ -97,7 +102,7 @@ public sealed unsafe class VideoDecoder : IDisposable
             CloseCodec();
             OpenSoftware();
             int from = _last >= first ? _last + 1 : first;
-            return from > last || DecodeRange(from, last, sink, glimpse, abandon, wanted);
+            return from > last || DecodeRange(from, last, sink, glimpse, abandon, wanted, passing);
         }
     }
 
@@ -113,7 +118,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         return result;
     }
 
-    private bool DecodeRange(int first, int last, Action<VideoFrame> sink, Action<VideoFrame>? glimpse, Func<bool>? abandon, Func<int, bool>? wanted)
+    private bool DecodeRange(int first, int last, Action<VideoFrame> sink, Action<VideoFrame>? glimpse, Func<bool>? abandon, Func<int, bool>? wanted, Func<int, bool>? passing)
     {
         int key = _source.KeyFrameFor(first);
         bool carryOn = _positioned && _last >= 0 && _last < first && key <= _last + WorthSeeking;
@@ -149,11 +154,10 @@ public sealed unsafe class VideoDecoder : IDisposable
                     break;
                 }
 
-                if (firstOut && jumped) _cleanFrom = attempt == 0 ? Math.Min(key, first) : Math.Min(index, first);
                 _last = index;
                 if (index < first)
                 {
-                    if (firstOut && glimpse is not null && index >= _cleanFrom) glimpse(Take(index));
+                    if (glimpse is not null && index >= _cleanFrom && (passing?.Invoke(index) ?? true)) glimpse(Take(index));
                     continue;
                 }
 

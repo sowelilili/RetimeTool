@@ -47,6 +47,7 @@ public sealed class AppState : IDisposable
     private int _autosaved;
     private int _changed;
     private double _sinceChange;
+    private double _sinceLent;
 
     public AppState(AppSettings settings, string dataFolder)
     {
@@ -67,6 +68,12 @@ public sealed class AppState : IDisposable
     public SourceLibrary Library { get; }
 
     public LaneView[] Lanes { get; }
+
+    /// <summary>Open decoders on their way between the lanes and the comparison.</summary>
+    public DecoderPool Decoders { get; } = new();
+
+    /// <summary>Has the window draw again; for any thread.</summary>
+    public Action Wake { get; set; } = () => { };
 
     /// <summary>The lane the keyboard works on.</summary>
     public int Focus { get; set; }
@@ -92,7 +99,26 @@ public sealed class AppState : IDisposable
     // ------------------------------------------------------------------ every frame
 
     /// <summary>Runs something on the render thread at the start of the next frame.</summary>
-    public void Post(Action action) => _posted.Enqueue(action);
+    public void Post(Action action)
+    {
+        _posted.Enqueue(action);
+        Wake();
+    }
+
+    /// <summary>True while something on the screen changes by itself: then it is drawn as often as the display shows it.</summary>
+    public bool IsMoving => !_posted.IsEmpty || Comparison is { Error: null } and ({ IsPlaying: true } or { IsReady: false })
+        || (Comparison is null && Lanes.Any(l => l.IsMoving));
+
+    /// <summary>True while there is something to tell about work going on elsewhere, a few times a second.</summary>
+    public bool IsWorking => Library.IsBusy || Export is { IsRunning: true } || InstallProgress is not null || Notices.Count > 0
+        || Lanes.Any(l => l.Download is not null || l.Opening.Count > 0);
+
+    /// <summary>
+    /// True when everything that was asked for is there: files open, and the pictures at the playheads
+    /// the exact ones. What plays is as settled as it gets.
+    /// </summary>
+    public bool IsSettled => _posted.IsEmpty && !Library.IsBusy && Lanes.All(l => l.Download is null && l.Opening.Count == 0)
+        && (Comparison is { } player ? player.Error is not null || player.IsReady || player.IsPlaying : Lanes.All(l => l.IsPlaying || !l.IsMoving));
 
     public void Tick(double seconds)
     {
@@ -100,8 +126,12 @@ public sealed class AppState : IDisposable
         foreach (var lane in Lanes)
         {
             if (lane.Opening.Count > 0) FinishOpening(lane);
-            lane.Tick();
+            lane.Tick(hidden: Comparison is not null);
         }
+
+        // What nobody has taken after a few seconds is not going to be taken; it would keep its file open.
+        _sinceLent = Decoders.Count == 0 ? 0 : _sinceLent + seconds;
+        if (_sinceLent > 5) Decoders.Clear();
 
         for (int i = _notices.Count - 1; i >= 0; i--)
         {
@@ -417,6 +447,7 @@ public sealed class AppState : IDisposable
         }
 
         Library.Clear();
+        Decoders.Clear();
         Focus = 0;
     }
 
@@ -606,9 +637,9 @@ public sealed class AppState : IDisposable
             return;
         }
 
-        foreach (var lane in Lanes) lane.Stop();
         CloseComparison();
-        Comparison = new ComparisonPlayer(plan, DecodeMode, sound: !Silent);
+        foreach (var lane in Lanes) lane.Rest();
+        Comparison = new ComparisonPlayer(plan, DecodeMode, sound: !Silent, Decoders, Wake);
     }
 
     public void CloseComparison()
@@ -676,6 +707,7 @@ public sealed class AppState : IDisposable
 
         CloseComparison();
         foreach (var lane in Lanes) lane.Dispose();
+        Decoders.Dispose();
 
         // The same for a download: give it a moment to clear its half away.
         for (int i = 0; i < 60 && Lanes.Any(l => l.Download is not null); i++)

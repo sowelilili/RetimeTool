@@ -9,7 +9,7 @@ public enum PixelLayout { Nv12, I420 }
 /// a copy of it, and is counted: whoever keeps one calls <see cref="Share"/>, and everyone calls
 /// Dispose once for what they were given.
 /// </summary>
-public sealed unsafe class VideoFrame : IDisposable
+public sealed unsafe class VideoFrame : IShared<VideoFrame>
 {
     private AVFrame* _frame;
     private int _references = 1;

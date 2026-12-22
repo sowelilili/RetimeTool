@@ -6,9 +6,10 @@ using SkiaSharp;
 namespace RetimeTool.Core.Export;
 
 /// <summary>
-/// Produces the finished frames of a plan, one after another from any starting frame. The export
-/// writes them to the encoder and the comparison preview puts them on the screen: there is one
-/// renderer, so what was previewed is what is exported.
+/// Produces the finished frames of a plan, one after another from any starting frame, for the
+/// encoder. The comparison preview gets its pictures in another order and by other means, but makes
+/// a cell out of a picture with the same <see cref="PictureScaler"/> and puts the cells and the words
+/// together with the same <see cref="GridComposer"/>, so what was previewed is what is exported.
 /// <para>
 /// Each lane is decoded and scaled on a thread of its own, a few pictures ahead; <see cref="Next"/>
 /// puts them together on the caller's thread.
@@ -18,13 +19,13 @@ public sealed class GridRenderer : IDisposable
 {
     private readonly RenderPlan _plan;
     private readonly LanePump?[] _pumps;
-    private readonly OverlayPainter _painter;
+    private readonly GridComposer _composer;
 
     public GridRenderer(RenderPlan plan, DecodeMode mode, long startFrame = 0)
     {
         _plan = plan;
         Position = Math.Clamp(startFrame, 0, plan.TotalFrames);
-        _painter = new OverlayPainter(plan);
+        _composer = new GridComposer(plan);
         _pumps = new LanePump?[plan.Lanes.Count];
         for (int i = 0; i < _pumps.Length; i++)
         {
@@ -43,18 +44,7 @@ public sealed class GridRenderer : IDisposable
     {
         if (Position >= _plan.TotalFrames) return false;
 
-        output.Clear();
-        for (int i = 0; i < _plan.Lanes.Count; i++)
-        {
-            var lane = _plan.Lanes[i];
-            if (Position < lane.Schedule.EndFrame && _pumps[i] is { } pump)
-            {
-                output.Put(pump.PictureFor(Position, cancel), lane.Cell.X, lane.Cell.Y);
-            }
-
-            _painter.Draw(output, i, Position);
-        }
-
+        _composer.Compose(output, Position, lane => _pumps[lane]?.PictureFor(Position, cancel));
         Position++;
         return true;
     }
@@ -63,8 +53,31 @@ public sealed class GridRenderer : IDisposable
     {
         foreach (var pump in _pumps) pump?.Stop();
         foreach (var pump in _pumps) pump?.Dispose();
-        _painter.Dispose();
+        _composer.Dispose();
     }
+}
+
+/// <summary>Puts one output frame together: the cells' pictures at their places and the words over them.</summary>
+public sealed class GridComposer(RenderPlan plan) : IDisposable
+{
+    private readonly OverlayPainter _painter = new(plan);
+
+    /// <param name="picture">
+    /// The cell-sized picture of a lane at this frame, asked for only while the lane is running; null
+    /// leaves its cell black.
+    /// </param>
+    public void Compose(Canvas output, long frame, Func<int, Canvas?> picture)
+    {
+        output.Clear();
+        for (int i = 0; i < plan.Lanes.Count; i++)
+        {
+            var lane = plan.Lanes[i];
+            if (frame < lane.Schedule.EndFrame && picture(i) is { } cell) output.Put(cell, lane.Cell.X, lane.Cell.Y);
+            _painter.Draw(output, i, frame);
+        }
+    }
+
+    public void Dispose() => _painter.Dispose();
 }
 
 /// <summary>The words over the grid: names, running timers and the finished cells.</summary>
@@ -74,6 +87,8 @@ internal sealed class OverlayPainter : IDisposable
     private readonly TextPainter _text = new();
     private readonly OverlayImage?[] _labels;
     private readonly OverlayImage?[] _finished;
+    private OverlayImage? _timer;
+    private (string Time, float Size, float Room) _timerIs;
 
     public OverlayPainter(RenderPlan plan)
     {
@@ -108,12 +123,24 @@ internal sealed class OverlayPainter : IDisposable
 
         if (settings.Timer && _plan.TimerText(index, frame) is { } time)
         {
-            var timer = _text.Plate(time, size * 1.15f, TextPainter.White, room);
+            var timer = Timer(time, size * 1.15f, room);
 
             // Both in the same corner: the timer goes on the inner side of the name.
             float beside = label is not null && settings.TimerCorner == settings.LabelCorner ? label.Height + margin * 0.5f : 0;
             Place(output, lane.Cell, timer, settings.TimerCorner, margin, beside);
         }
+    }
+
+    /// <summary>Lanes that run together have the same time on them, and cells of one size: it is drawn once.</summary>
+    private OverlayImage Timer(string time, float size, float room)
+    {
+        if (_timer is null || _timerIs != (time, size, room))
+        {
+            _timer = _text.Plate(time, size, TextPainter.White, room);
+            _timerIs = (time, size, room);
+        }
+
+        return _timer;
     }
 
     private float Size(Box cell)

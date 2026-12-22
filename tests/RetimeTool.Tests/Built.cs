@@ -10,3 +10,13 @@ internal static class Built
         return Directory.GetFiles(Path.Combine(folder!.FullName, project, "bin"), name, SearchOption.AllDirectories).MaxBy(File.GetLastWriteTimeUtc)!;
     }
 }
+
+/// <summary>
+/// Tests in which a window or a clock is part of what is looked at. They run one after another when
+/// all the others are done, so that they do not have to share the machine with the encoders.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class OnItsOwn
+{
+    public const string Name = "on its own";
+}

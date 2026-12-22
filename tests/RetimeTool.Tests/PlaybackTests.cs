@@ -71,30 +71,190 @@ public sealed class PlaybackTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Equal((780, false), timeline.PlayFrom(750).At(1));
     }
 
+    /// <summary>What the player shows once it has settled on a frame, and that it says so only when it has.</summary>
+    private static byte[] Settle(ComparisonPlayer player, long frame)
+    {
+        byte[]? drawn = null;
+        var until = DateTime.UtcNow.AddSeconds(30);
+        do
+        {
+            player.Tick(canvas => drawn = canvas.Data.ToArray());
+            Assert.Null(player.Error);
+            Thread.Sleep(1);
+        }
+        while (!player.IsReady && DateTime.UtcNow < until);
+        Assert.Equal((frame, true), (player.ShownFrame, player.IsReady));
+
+        // Standing still nothing is drawn again, so the last one handed over is the one on the screen.
+        player.Tick(_ => Assert.Fail("Drawn again without a reason"));
+        return drawn!;
+    }
+
+    private static void ShowsTheExportsFrames(RenderPlan plan, IEnumerable<long> frames)
+    {
+        using var player = new ComparisonPlayer(plan, DecodeMode.SoftwareOnly, sound: false);
+        using var expected = new Canvas(plan.Layout.Width, plan.Layout.Height);
+        byte[] drawn = [];
+        foreach (long frame in frames)
+        {
+            // Asking for the frame that is there already draws nothing.
+            if (frame != player.ShownFrame || !player.IsExact)
+            {
+                player.Seek(frame);
+                drawn = Settle(player, frame);
+            }
+
+            using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly, frame);
+            renderer.Next(expected);
+            Assert.True(expected.Data.SequenceEqual(drawn), $"Frame {frame} is not the export's");
+        }
+    }
+
     [Fact]
     public void The_comparison_preview_shows_the_exports_own_frames()
     {
         Grid.Cut[] first = [new(media.H264At60, 100, 220)], second = [new(media.H264At30, 10, 40)];
         var plan = RenderPlan.Create(Grid.Project(Grid.Settings, Grid.Lane("a", first) with { Crop = new CropBox(0.25, 0, 0.5, 1) }, Grid.Lane("b", second) with { Crop = new CropBox(0, 0.3, 1, 0.6) }), Grid.Open);
-        using var player = new ComparisonPlayer(plan, DecodeMode.SoftwareOnly, sound: false);
-        foreach (long frame in new long[] { 0, 1, 2, 90, 30, 119, 120, 179, 0 })
-        {
-            player.Seek(frame);
-            long shown = -1;
-            var until = DateTime.UtcNow.AddSeconds(10);
-            byte[]? drawn = null;
-            while (shown != frame && DateTime.UtcNow < until)
-            {
-                player.Tick(ref shown, canvas => drawn = canvas.Data.ToArray());
-                Thread.Sleep(1);
-            }
+        ShowsTheExportsFrames(plan, [0, 1, 2, 90, 30, 119, 120, 179, 0]);
+    }
 
-            Assert.Null(player.Error);
-            Assert.Equal(frame, shown);
-            using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly, frame);
-            using var expected = new Canvas(plan.Layout.Width, plan.Layout.Height);
-            renderer.Next(expected);
-            Assert.True(expected.Data.SequenceEqual(drawn));
+    /// <summary>Joins of files and cuts, a variable rate, a rate that skips frames, and lanes that end at other times.</summary>
+    [Theory]
+    [InlineData(OutputRate.Fps60)]
+    [InlineData(OutputRate.Fps30)]
+    public void The_preview_is_the_export_over_joins_and_in_any_order(OutputRate rate)
+    {
+        var plan = RenderPlan.Create(Grid.Project(Grid.Settings with { Rate = rate },
+            Grid.Lane("joined", new(media.Hevc, 240, 262), new(media.Hevc, 500, 520), new(media.H264At5994, 30, 60), new(media.Hevc, 10, 40)),
+            Grid.Lane("variable", new Grid.Cut(media.Variable, 80, 190)),
+            Grid.Lane("thirty", new Grid.Cut(media.H264At30, 100, 130), new Grid.Cut(media.H264At30, 249, 262)),
+            Grid.Lane("short", new Grid.Cut(media.Offset, 5, 9))), Grid.Open);
+        var random = new Random(11);
+        long last = plan.TotalFrames - 1, at = 0;
+        var frames = Enumerable.Range(0, 90).Select(i => at = Math.Clamp(i switch
+        {
+            < 30 => at + 1,
+            30 => last,
+            < 60 => at - (i % 5 == 0 ? 7 : 1),
+            _ => random.NextInt64(last + 1),
+        }, 0, last)).ToList();
+        ShowsTheExportsFrames(plan, frames);
+    }
+
+    /// <summary>
+    /// A hand that never waits. Whatever is on the screen meanwhile, the words on it are those of the
+    /// frame that was asked for, and it is called exact only when the pictures are its own as well.
+    /// </summary>
+    [Fact]
+    public void While_scrubbing_nothing_is_called_exact_that_is_not()
+    {
+        Grid.Cut[] first = [new(media.Hevc, 20, 640)], second = [new(media.H264At60, 100, 900)];
+        var plan = RenderPlan.Create(Grid.Project(Grid.Settings with { Labels = false, Timer = false }, Grid.Lane("a", first), Grid.Lane("b", second)), Grid.Open);
+        using var player = new ComparisonPlayer(plan, DecodeMode.SoftwareOnly, sound: false);
+        Settle(player, 0);
+        int exact = 0, standIns = 0;
+        for (int i = 0; i < 900; i++)
+        {
+            long to = i switch { < 300 => i * 2, < 600 => 600 - (i - 300) * 2, < 750 => (i - 600) * 4, _ => 600 - (i - 750) * 3 };
+            player.Seek(to);
+            player.Tick(canvas =>
+            {
+                Assert.Equal(to, player.ShownFrame);
+                for (int lane = 0; lane < 2; lane++)
+                {
+                    var cell = plan.Layout.Cells[lane];
+                    int number = Number(canvas, new Box(cell.X, cell.Y + (cell.Height - 180) / 2, 320, 180)), own = lane == 0 ? 20 + (int)to : 100 + (int)to;
+                    if (player.IsExact) Assert.Equal(own, number);
+                    else Assert.InRange(Math.Abs(own - number), 0, player.Off);
+                }
+
+                if (player.IsExact) exact++;
+                else standIns++;
+            });
+            Thread.Sleep(i % 4 == 0 ? 1 : 0);
         }
+
+        Assert.True(exact + standIns > 500, $"{exact} exact, {standIns} stand-ins");
+        Settle(player, player.Position);
+    }
+
+    /// <summary>The number in the blocks of a test picture, read from a canvas.</summary>
+    private static unsafe int Number(Canvas canvas, Box picture)
+    {
+        int code = 0;
+        for (int bit = 0; bit < 16; bit++) code = code << 1 | (canvas.Y[(picture.Y + 90) * canvas.Width + picture.X + bit * 20 + 10] > 120 ? 1 : 0);
+        return code & 0x1FFF;
+    }
+
+    [Fact]
+    public void Playing_shows_every_frame_in_its_turn_and_stops_on_the_last()
+    {
+        var plan = RenderPlan.Create(Grid.Project(Grid.Settings, Grid.Lane("a", new Grid.Cut(media.H264At60, 100, 160)), Grid.Lane("b", new Grid.Cut(media.H264At30, 10, 40))), Grid.Open);
+        using var player = new ComparisonPlayer(plan, DecodeMode.SoftwareOnly, sound: false);
+        Settle(player, 0);
+        player.Play();
+        long before = 0;
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (player.IsPlaying && DateTime.UtcNow < until)
+        {
+            player.Tick(_ =>
+            {
+                Assert.True(player.IsExact && player.ShownFrame > before && player.ShownFrame <= player.Position);
+                before = player.ShownFrame;
+            });
+            Thread.Sleep(1);
+        }
+
+        Settle(player, plan.TotalFrames - 1);
+    }
+
+    [Theory]
+    [InlineData(1 / 60.0)]
+    [InlineData(1 / 59.94)]
+    [InlineData(1 / 144.0)]
+    public void An_uneven_look_at_the_clock_does_not_make_the_time_uneven(double screen)
+    {
+        var random = new Random(2);
+        var steady = new SteadyTime();
+        double before = 0;
+        int uneven = 0;
+        for (int i = 1; i < 6000; i++)
+        {
+            double now = i * screen + random.NextDouble() * 0.004, at = steady.Read(now, now + 100);
+            Assert.True(at >= before);
+            Assert.InRange(Math.Abs(at - now), 0, 0.026);
+            if (i > 100 && Math.Abs(at - before - screen) > 0.0012) uneven++;
+            before = at;
+        }
+
+        Assert.Equal(0, uneven);
+    }
+
+    [Fact]
+    public void Decoders_go_from_one_user_to_the_next()
+    {
+        var source = Grid.Open(media.Hevc.Path);
+        using var pool = new DecoderPool();
+        var first = pool.Rent(source, DecodeMode.SoftwareOnly);
+        first.DecodeOne(300)!.Dispose();
+        pool.Return(first);
+        Assert.Same(first, pool.Rent(source, DecodeMode.SoftwareOnly));
+        Assert.NotSame(first, pool.Rent(source, DecodeMode.SoftwareOnly));
+        pool.Return(first);
+
+        // A server that rests lends its decoder on, and gets it back when it is asked for a picture again.
+        using var server = new FrameServer(source, DecodeMode.SoftwareOnly, pool: pool);
+        FrameServerTests.Exact(server).Dispose();
+        Assert.Equal(0, pool.Count);
+        server.Pause();
+        Assert.True(SpinWait.SpinUntil(() => pool.Count == 1, 10_000));
+        Assert.False(server.Has(0));
+        server.Request(77);
+        using (var frame = FrameServerTests.Exact(server)) Assert.Equal((4, 77), TestMedia.Read(frame));
+        Assert.Equal(0, pool.Count);
+        server.Dispose();
+        Assert.True(SpinWait.SpinUntil(() => pool.Count == 1, 10_000));
+        pool.Clear();
+        Assert.Equal(0, pool.Count);
     }
 }

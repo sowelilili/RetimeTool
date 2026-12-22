@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FakeYtDlp/FakeYtDlp.csproj" />
+    <Project Path="tests/RetimeTool.Bench/RetimeTool.Bench.csproj" />
     <Project Path="tests/RetimeTool.Tests/RetimeTool.Tests.csproj" />
   </Folder>
 </Solution>

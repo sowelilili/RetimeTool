@@ -19,6 +19,8 @@ public sealed class AppWindow : GameWindow
 
     private ImGuiController? _controller;
     private double _elapsed;
+    private long _touched;
+    private volatile bool _closing;
 
     public AppWindow(AppState state, HeadlessRun headless)
         : base(new GameWindowSettings { UpdateFrequency = 0 }, WindowSettings(state.Settings, headless))
@@ -110,6 +112,88 @@ public sealed class AppWindow : GameWindow
         base.OnLoad();
         _controller = new ImGuiController(this) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
         GL.ClearColor(0.94f, 0.94f, 0.95f, 1f);
+        _state.Wake = Wake;
+    }
+
+    // ------------------------------------------------------------------ resting
+
+    /// <summary>
+    /// How long the window goes on drawing after the last touch: longer than a tooltip waits, or a
+    /// button takes to change.
+    /// </summary>
+    private static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
+
+    /// <summary>For any thread.</summary>
+    private void Wake()
+    {
+        if (!_closing) GLFW.PostEmptyEvent();
+    }
+
+    /// <summary>
+    /// With nothing moving there is nothing to draw: sleeps until there is input, or something woke
+    /// the window. It draws twice a second all the same, for whatever only the time changes.
+    /// </summary>
+    private void RestUntilNeeded()
+    {
+        bool held = KeyboardState.IsAnyKeyDown || MouseState.IsAnyButtonDown;
+        if (_headless.AlwaysDraws || _state.IsMoving || held || System.Diagnostics.Stopwatch.GetElapsedTime(_touched) < Settling) return;
+        GLFW.WaitEventsTimeout(_state.IsWorking || ImGui.GetIO().WantTextInput ? 0.1 : 0.5);
+    }
+
+    private void Touch() => _touched = System.Diagnostics.Stopwatch.GetTimestamp();
+
+    protected override void OnKeyDown(KeyboardKeyEventArgs args)
+    {
+        Touch();
+        base.OnKeyDown(args);
+    }
+
+    protected override void OnKeyUp(KeyboardKeyEventArgs args)
+    {
+        Touch();
+        base.OnKeyUp(args);
+    }
+
+    protected override void OnTextInput(TextInputEventArgs args)
+    {
+        Touch();
+        base.OnTextInput(args);
+    }
+
+    protected override void OnMouseMove(MouseMoveEventArgs args)
+    {
+        Touch();
+        base.OnMouseMove(args);
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs args)
+    {
+        Touch();
+        base.OnMouseDown(args);
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs args)
+    {
+        Touch();
+        base.OnMouseUp(args);
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs args)
+    {
+        Touch();
+        base.OnMouseWheel(args);
+    }
+
+    protected override void OnResize(ResizeEventArgs args)
+    {
+        Touch();
+        base.OnResize(args);
+    }
+
+    protected override void OnFocusedChanged(FocusedChangedEventArgs args)
+    {
+        Touch();
+        base.OnFocusedChanged(args);
     }
 
     protected override void OnFileDrop(FileDropEventArgs args)
@@ -134,19 +218,27 @@ public sealed class AppWindow : GameWindow
         else if (args.Time < 0.002) Thread.Sleep(2);
 
         _elapsed += args.Time;
-        bool last = _headless.IsHeadless && _elapsed >= _headless.ExitAfter && _headless.Script is not { Started: true, IsDone: false };
+        bool last = _headless.IsHeadless && _headless.IsOver(_state, _elapsed);
+
+        // Made-up input goes by frames, and so does everything it meets: a slow machine must not turn
+        // a tap into a held key, or let a message run out before it is read.
+        double time = _headless.Script is null ? args.Time : 1 / 60.0;
         try
         {
-            _state.Tick(args.Time);
+            long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            _headless.EachFrame?.Invoke(_state);
+            _state.Tick(time);
             _headless.Tick(_state, _elapsed);
 
-            controller.Update((float)args.Time);
+            // After a rest the time since the last frame is no measure of how long the mouse has been still.
+            controller.Update((float)Math.Min(time, 0.05));
             DrawUi();
 
             GL.Viewport(0, 0, FramebufferSize.X, FramebufferSize.Y);
             GL.Clear(ClearBufferMask.ColorBufferBit);
             controller.Render();
             if (last && _headless.Screenshot is { } path) SaveScreenshot(path);
+            _headless.FrameMade?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds);
             SwapBuffers();
         }
         catch (Exception ex)
@@ -160,6 +252,7 @@ public sealed class AppWindow : GameWindow
         string title = $"{_state.Title}{(_state.Session.IsDirty ? "*" : string.Empty)} - Retime Tool";
         if (Title != title) Title = title;
         if (last) Close();
+        else RestUntilNeeded();
     }
 
     private void DrawUi()
@@ -250,6 +343,7 @@ public sealed class AppWindow : GameWindow
 
     protected override void OnUnload()
     {
+        _closing = true;
         RememberGeometry();
         _state.Dispose();
         if (!_headless.IsHeadless) _state.Settings.Save(_state.DataFolder);

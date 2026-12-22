@@ -9,11 +9,13 @@ namespace RetimeTool.App;
 /// the gestures of the real window can be tested without a hand on the mouse. Actions are separated
 /// by semicolons: <c>key ctrl+Z</c>, <c>click 300 200</c>, <c>rightclick 300 200</c>,
 /// <c>wheel 300 200 -1 shift</c>, <c>drag 300 200 400 200 shift</c>, <c>middledrag ...</c>,
-/// <c>type some text</c>, <c>wait 20</c> (frames).
+/// <c>type some text</c>, <c>wait 20</c> (frames). Each begins when what the one before it set off
+/// has come to its end, however long that takes: when the pictures it asked for are on the screen.
 /// </summary>
 public sealed class InputScript
 {
-    private readonly Queue<Action<ImGuiIOPtr>> _frames = new();
+    /// <summary>One frame's input each; null waits until the app has settled.</summary>
+    private readonly Queue<Action<ImGuiIOPtr>?> _frames = new();
 
     private InputScript()
     {
@@ -23,6 +25,9 @@ public sealed class InputScript
 
     /// <summary>Set once the files are open and the script may begin.</summary>
     public bool Started { get; set; }
+
+    /// <summary>What the last action set off is over.</summary>
+    public bool MayGoOn { get; set; }
 
     /// <exception cref="FormatException">When an action is not one of the above.</exception>
     public static InputScript Parse(string text)
@@ -54,6 +59,7 @@ public sealed class InputScript
             }
 
             script.Wait(2);
+            script._frames.Enqueue(null);
         }
 
         return script;
@@ -62,7 +68,9 @@ public sealed class InputScript
     /// <summary>Feeds one frame's worth of input.</summary>
     public void Play(ImGuiIOPtr io)
     {
-        if (Started && _frames.TryDequeue(out var frame)) frame(io);
+        if (!Started || !_frames.TryPeek(out var frame) || (frame is null && !MayGoOn)) return;
+        _frames.Dequeue();
+        frame?.Invoke(io);
     }
 
     private void Frame(Action<ImGuiIOPtr> input) => _frames.Enqueue(input);

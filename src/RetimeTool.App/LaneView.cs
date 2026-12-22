@@ -36,6 +36,7 @@ public sealed class LaneView(AppState state) : IDisposable
     private (int, int, int) _madeFor = (-1, -1, -1);
     private PlayRun? _run;
     private PlaybackClock? _clock;
+    private SteadyTime _steady = new();
     private (SourceInfo Source, int Frame, bool Exact)? _shown;
 
     public int Index { get; set; }
@@ -52,6 +53,9 @@ public sealed class LaneView(AppState state) : IDisposable
     public YuvTexture Texture { get; } = new();
 
     public bool HasPicture => _shown is not null;
+
+    /// <summary>The frame of its file that is on the screen, or -1.</summary>
+    public int ShownFrame => _shown?.Frame ?? -1;
 
     /// <summary>False while a nearby picture stands in for the one at the playhead.</summary>
     public bool IsExact => _shown is { Exact: true };
@@ -92,7 +96,8 @@ public sealed class LaneView(AppState state) : IDisposable
 
     // ------------------------------------------------------------------ keeping up
 
-    public void Tick()
+    /// <param name="hidden">The comparison is in front: nothing is drawn, and the decoders are lent to it.</param>
+    public void Tick(bool hidden = false)
     {
         Refresh();
         if (Timeline is null)
@@ -104,13 +109,23 @@ public sealed class LaneView(AppState state) : IDisposable
         if (_clock is { } clock && _run is { } run)
         {
             clock.Volume = Lane.Muted ? 0 : (float)Lane.Volume;
-            var (place, ended) = run.At(clock.Elapsed);
+            var (place, ended) = run.At(_steady.Read(clock.Elapsed));
             Place = Timeline.Clamp(place);
             if (ended) Stop();
             Follow();
         }
 
-        ShowPicture(Timeline);
+        if (!hidden) ShowPicture(Timeline);
+    }
+
+    /// <summary>True while the picture is about to change without anybody touching anything.</summary>
+    public bool IsMoving => IsPlaying || (Timeline is not null && !IsExact && DecodeError is null);
+
+    /// <summary>Lets go of the pictures around the playhead, but not of the one on the screen, until they are asked for again.</summary>
+    public void Rest()
+    {
+        Stop();
+        foreach (var server in _servers.Values) server.Pause();
     }
 
     private void Refresh()
@@ -152,19 +167,29 @@ public sealed class LaneView(AppState state) : IDisposable
         if (!_servers.TryGetValue(piece.Source, out var server))
         {
             Release(piece.Source);
-            server = _servers[piece.Source] = new FrameServer(piece.Source, state.DecodeMode);
+            server = _servers[piece.Source] = new FrameServer(piece.Source, state.DecodeMode, Budget, frame, state.Decoders, state.Wake);
         }
 
-        server.Request(frame);
+        server.Budget = Budget;
+        server.Request(frame, every: IsPlaying);
         if (_shown is { Exact: true } done && done.Source == piece.Source && done.Frame == frame) return;
 
         using var picture = server.Get(out bool exact);
-        if (picture is null) return;
+        if (picture is null)
+        {
+            // What is on the screen stays there, but it is not the frame that is wanted now.
+            _shown = _shown is { } old ? old with { Exact = false } : null;
+            return;
+        }
+
         if (_shown is not { } shown || shown.Source != piece.Source || shown.Frame != picture.Index) Texture.Upload(picture);
 
         // The frame asked for, even if a damaged file gave its neighbour: it is as good as it gets.
         _shown = (piece.Source, exact ? frame : picture.Index, exact);
     }
+
+    /// <summary>The lane being worked on keeps more pictures than those beside it.</summary>
+    private long Budget => state.Focus == Index ? FrameServer.FullBudget : FrameServer.SmallBudget;
 
     /// <summary>Keeps decoders only for the file being shown and one other, for going back and forth over a join.</summary>
     private void Release(SourceInfo? next)
@@ -228,6 +253,7 @@ public sealed class LaneView(AppState state) : IDisposable
         else if (timeline.Kept().ToList() is { Count: > 0 } kept && Place == kept[^1].Until) GoToStart();
 
         _run = timeline.PlayFrom(Place);
+        _steady = new SteadyTime();
         _clock = new PlaybackClock(state.Silent ? null : new AudioMixer(_run.Timing)) { Volume = Lane.Muted ? 0 : (float)Lane.Volume };
     }
 
