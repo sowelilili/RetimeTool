@@ -71,7 +71,7 @@ public sealed class AudioMixer : IDisposable
     {
         long samples = (plan.Duration * AudioReader.Rate).Round();
         long bytes = samples * AudioReader.Channels * 2;
-        if (bytes > uint.MaxValue - 64) throw new MediaException("The comparison is too long for its sound to be mixed (over 6 hours)");
+        if (bytes > uint.MaxValue - 64) throw new MediaException("The comparison is too long to mix its audio (over 6 hours)");
 
         using var file = new BufferedStream(File.Create(path), 1 << 18);
         file.Write(Header((uint)bytes));

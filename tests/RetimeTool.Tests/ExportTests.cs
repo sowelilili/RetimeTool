@@ -128,10 +128,10 @@ public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : 
         var lane = Grid.Lane("Timer", new Grid.Cut(media.H264At5994, 0, 1300));
         foreach (var (rate, num, den) in new[] { (OutputRate.Fps60, 60L, 1L), (OutputRate.Fps5994, 60000L, 1001L), (OutputRate.Fps30, 30L, 1L) })
         {
-            foreach (int decimals in new[] { 2, 3 })
+            foreach (int decimals in new[] { 1, 2, 3 })
             {
-                var plan = RenderPlan.Create(Grid.Project(Grid.Settings with { Rate = rate, TimerDecimals = decimals }, lane), Grid.Open);
-                long scale = decimals == 2 ? 100 : 1000;
+                var plan = RenderPlan.Create(Grid.Project(Grid.Settings with { Rate = rate }, lane), Grid.Open, decimals);
+                long scale = decimals switch { 1 => 10, 2 => 100, _ => 1000 };
                 for (long k = 0; k < plan.Lanes[0].Schedule.EndFrame; k++)
                 {
                     long units = k * den * scale / num;
@@ -144,7 +144,7 @@ public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : 
         }
 
         // The instants the ffmpeg prototype got wrong.
-        var sixty = RenderPlan.Create(Grid.Project(Grid.Settings with { TimerDecimals = 3, Rate = OutputRate.Fps60 }, lane), Grid.Open);
+        var sixty = RenderPlan.Create(Grid.Project(Grid.Settings with { Rate = OutputRate.Fps60 }, lane), Grid.Open, 3);
         Assert.Equal("9.500", sixty.TimerText(0, 570));
         Assert.Equal("1.150", sixty.TimerText(0, 69));
         Assert.Equal(TimeText.Format(1300 / FrameRates.Fps5994), sixty.FinalText(0));
@@ -153,9 +153,9 @@ public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : 
     [Fact]
     public unsafe void The_timer_in_the_file_is_the_one_for_its_frame()
     {
-        var settings = Grid.Settings with { TimerDecimals = 3, TimerSize = TextSize.Large };
+        var settings = Grid.Settings with { TimerSize = TextSize.Large };
         var project = Grid.Project(settings, Grid.Lane("A", new Grid.Cut(media.H264At60, 0, 620)), Grid.Lane("B", new Grid.Cut(media.H264At5994, 0, 600)));
-        var plan = RenderPlan.Create(project, Grid.Open);
+        var plan = RenderPlan.Create(project, Grid.Open, 3);
         Exporter.Run(plan, Target(), overwrite: false);
 
         var made = MediaProbe.Open(Target());
@@ -195,13 +195,63 @@ public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : 
     {
         var project = Grid.Project(Grid.Settings,
             Grid.Lane("Slow", new Grid.Cut(media.H264At60, 0, 654)), Grid.Lane("Fast", new Grid.Cut(media.H264At60, 100, 700)), Grid.Lane("", new Grid.Cut(media.H264At60, 100, 700)));
-        var plan = RenderPlan.Create(project, Grid.Open);
+        var plan = RenderPlan.Create(project, Grid.Open, 3);
         Assert.Equal(["10.900", "10.000", "10.000"], Enumerable.Range(0, 3).Select(plan.FinalText));
         Assert.Equal(["+0.900", null, null], Enumerable.Range(0, 3).Select(plan.GapText));
+        var usual = RenderPlan.Create(project, Grid.Open);
+        Assert.Equal(["10.90", "10.00", "10.00"], Enumerable.Range(0, 3).Select(usual.FinalText));
+        Assert.Equal(["+0.90", null, null], Enumerable.Range(0, 3).Select(usual.GapText));
         Assert.Equal([false, true, true], Enumerable.Range(0, 3).Select(plan.IsFastest));
         Assert.Equal("Video 3", plan.Lanes[2].Label);
         Assert.Equal(654 + 60, plan.TotalFrames);
         Assert.Equal((654 + 1), RenderPlan.Create(project with { Export = Grid.Settings with { TailSeconds = 0 } }, Grid.Open).TotalFrames);
+    }
+
+    /// <summary>19.8667 s and 19.8833 s against 19.9 s: what is cut off is cut off everywhere alike.</summary>
+    [Fact]
+    public void Final_times_and_gaps_have_the_chosen_decimals()
+    {
+        var project = Grid.Project(Grid.Settings,
+            Grid.Lane("a", new Grid.Cut(media.H264At60, 0, 1192)), Grid.Lane("b", new Grid.Cut(media.H264At60, 0, 1193)), Grid.Lane("c", new Grid.Cut(media.H264At60, 0, 1200)));
+        string?[] Texts(int decimals)
+        {
+            var plan = RenderPlan.Create(project, Grid.Open, decimals);
+            return [.. Enumerable.Range(0, 3).SelectMany(i => new[] { plan.FinalText(i), plan.GapText(i) })];
+        }
+
+        Assert.Equal(["19.866", null, "19.883", "+0.017", "20.000", "+0.134"], Texts(3));
+        Assert.Equal(["19.86", null, "19.88", "+0.02", "20.00", "+0.14"], Texts(2));
+
+        // The first two read the same with one decimal, so both are the fastest.
+        Assert.Equal(["19.8", null, "19.8", null, "20.0", "+0.2"], Texts(1));
+    }
+
+    [Fact]
+    public unsafe void The_gap_has_the_colour_LiveSplit_gives_to_time_lost()
+    {
+        var project = Grid.Project(Grid.Settings with { Height = 720, TimerSize = TextSize.Small, Labels = false },
+            Grid.Lane("a", new Grid.Cut(media.H264At60, 0, 20)), Grid.Lane("b", new Grid.Cut(media.H264At60, 0, 50)));
+        var plan = RenderPlan.Create(project, Grid.Open);
+        using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly, plan.SlowestEnd);
+        using var canvas = new Canvas(plan.Layout.Width, plan.Layout.Height);
+        Assert.True(renderer.Next(canvas));
+
+        // CC1200 in BT.709 is Y 64, Cb 101, Cr 210; the middle of a stroke must be that and not a blend.
+        int most = 0, luma = 0;
+        var cell = plan.Layout.Cells[1];
+        for (int y = cell.Y / 2; y < cell.Bottom / 2; y++)
+        {
+            for (int x = cell.X / 2; x < cell.Right / 2; x++)
+            {
+                int red = canvas.Plane(2)[y * canvas.StrideOf(2) + x];
+                if (red <= most) continue;
+                most = red;
+                luma = canvas.Y[2 * y * canvas.Width + 2 * x];
+            }
+        }
+
+        Assert.InRange(most, 208, 212);
+        Assert.InRange(luma, 60, 68);
     }
 
     [Theory]

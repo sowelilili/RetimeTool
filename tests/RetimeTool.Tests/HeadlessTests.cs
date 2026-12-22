@@ -123,7 +123,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", "drag 200 320 300 320 shift; key shift+X", "--open", Project(4));
         Assert.True(code == 0, output);
         Assert.Contains("[1 \"Bob\" time=8.333 ", output);
-        Assert.Contains("remove one to make room", output);
+        Assert.Contains("All four panels are in use", output);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         ProjectFile.Save(project, file);
         var (code, output) = Run("--open", file, "--export", target);
         Assert.True(code == 0, output);
-        Assert.Contains("one: 1.000", output);
+        Assert.Contains("one: 1.00 ", output);
         Assert.Contains("frames=120 ", output);
         Assert.Equal(120, MediaProbe.Open(target).FrameCount);
 

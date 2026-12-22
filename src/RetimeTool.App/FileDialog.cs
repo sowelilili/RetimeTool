@@ -18,6 +18,8 @@ public static class FileDialog
 
     public static readonly (string, string)[] Exports = [("MP4 video", "*.mp4")];
 
+    public static readonly (string, string)[] Programs = [("Programs", "*.exe"), ("All files", "*.*")];
+
     private const int OverwritePrompt = 0x2;
     private const int NoChangeDir = 0x8;
     private const int AllowMultiSelect = 0x200;
@@ -130,7 +132,7 @@ public static class FileDialog
             if (!(save ? GetSaveFileName(ref parameters) : GetOpenFileName(ref parameters)))
             {
                 int error = CommDlgExtendedError();
-                if (error != 0) throw new InvalidOperationException($"The file dialog failed (0x{error:X4})");
+                if (error != 0) throw new InvalidOperationException($"Couldn't open the file dialog (0x{error:X4})");
                 return [];
             }
 

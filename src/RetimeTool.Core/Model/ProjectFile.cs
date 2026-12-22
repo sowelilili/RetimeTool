@@ -55,7 +55,7 @@ public static class ProjectFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new ProjectFileException($"Could not read {path}: {ex.Message}", ex);
+            throw new ProjectFileException($"Couldn't read {path}: {ex.Message}", ex);
         }
 
         return Read(text, Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -78,10 +78,10 @@ public static class ProjectFile
         }
         catch (JsonException ex)
         {
-            throw new ProjectFileException("This is not a Retime Tool project, or it is damaged", ex);
+            throw new ProjectFileException("This isn't a Retime Tool project, or it's damaged", ex);
         }
 
-        if (file?.Lanes is null || file.Version <= 0) throw new ProjectFileException("This is not a Retime Tool project");
+        if (file?.Lanes is null || file.Version <= 0) throw new ProjectFileException("This isn't a Retime Tool project");
         if (file.Version > Version) throw new ProjectFileException("This project was made by a newer version of Retime Tool");
 
         var project = new Project { Export = Sane(file.Export ?? new ExportSettings()) };
@@ -104,13 +104,13 @@ public static class ProjectFile
 
     private static Part Part(PartModel part, string? folder)
     {
-        if (string.IsNullOrWhiteSpace(part.Path) || part.Segments is not { Count: > 0 }) throw new ProjectFileException("The project names a video without its path or its cuts");
-        if (!Timing.Rational.TryParse(part.TimeBase, out var timeBase) || !timeBase.IsPositive) throw new ProjectFileException("The project has a video without a time base");
+        if (string.IsNullOrWhiteSpace(part.Path) || part.Segments is not { Count: > 0 }) throw new ProjectFileException("The project is damaged: a video has no path or no cuts");
+        if (!Timing.Rational.TryParse(part.TimeBase, out var timeBase) || !timeBase.IsPositive) throw new ProjectFileException("The project is damaged: a video has no time base");
 
         long last = part.First;
         foreach (var segment in part.Segments)
         {
-            if (segment.In < last || segment.Out <= segment.In || segment.Out > part.End) throw new ProjectFileException($"The cuts of {Path.GetFileName(part.Path)} are not in order");
+            if (segment.In < last || segment.Out <= segment.In || segment.Out > part.End) throw new ProjectFileException($"The project is damaged: the cuts of {Path.GetFileName(part.Path)} are out of order");
             last = segment.Out;
         }
 
@@ -147,7 +147,6 @@ public static class ProjectFile
     {
         Height = export.Height is 720 or 1080 or 1440 or 2160 ? export.Height : 1080,
         TargetMegabytes = Math.Clamp(export.TargetMegabytes, 1, 4000),
-        TimerDecimals = export.TimerDecimals == 3 ? 3 : 2,
         TailSeconds = Math.Clamp(export.TailSeconds, 0, 30),
         AudioLane = Math.Clamp(export.AudioLane, 0, Lane.Count - 1),
         Encoder = export.Encoder ?? string.Empty,

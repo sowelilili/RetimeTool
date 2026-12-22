@@ -95,11 +95,17 @@ public sealed class TextPainter : IDisposable
     private readonly SKTypeface _face =
         SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright) ?? SKTypeface.Default;
 
+    private readonly SKTypeface _bold =
+        SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright) ?? SKTypeface.Default;
+
     private readonly Dictionary<int, SKTypeface> _others = [];
 
     public static readonly SKColor White = new(0xFF, 0xFF, 0xFF);
     public static readonly SKColor Winner = new(0x7E, 0xE0, 0x8C);
-    public static readonly SKColor Behind = new(0xF2, 0xA6, 0x7A);
+
+    /// <summary>LiveSplit's own colour for time lost.</summary>
+    public static readonly SKColor Behind = new(0xCC, 0x12, 0x00);
+
     public static readonly SKColor Quiet = new(0xC8, 0xCC, 0xD4);
     private static readonly SKColor Backdrop = new(0, 0, 0, 165);
 
@@ -138,9 +144,9 @@ public sealed class TextPainter : IDisposable
             float room = width * 0.92f;
             float big = size * 2.1f;
             big = Math.Min(big, big * room / Math.Max(1, Measure(time, big)));
-            float labelSize = size * 1.05f, gapSize = size * 1.15f;
+            float labelSize = size * 1.05f, gapSize = size * 1.45f;
 
-            float total = big * 1.2f + (label is null ? 0 : labelSize * 1.5f) + (gap is null ? 0 : gapSize * 1.4f);
+            float total = big * 1.2f + (label is null ? 0 : labelSize * 1.5f) + (gap is null ? 0 : gapSize * 1.3f);
             float y = (height - total) / 2;
             if (label is not null)
             {
@@ -156,7 +162,9 @@ public sealed class TextPainter : IDisposable
 
             Write(canvas, time, (width - Measure(time, big)) / 2, y + big * 0.98f, big, timeColour);
             y += big * 1.2f;
-            if (gap is not null) Write(canvas, gap, (width - Measure(gap, gapSize)) / 2, y + gapSize, gapSize, Behind);
+
+            // A dark red on black: large and bold, or it is lost in a small export.
+            if (gap is not null) Write(canvas, gap, (width - Measure(gap, gapSize, _bold)) / 2, y + gapSize * 0.98f, gapSize, Behind, _bold);
         });
     }
 
@@ -188,13 +196,13 @@ public sealed class TextPainter : IDisposable
         return "…";
     }
 
-    private float Measure(string text, float size) => Runs(text, size).Sum(r => r.Width);
+    private float Measure(string text, float size, SKTypeface? main = null) => Runs(text, size, main ?? _face).Sum(r => r.Width);
 
-    private void Write(SKCanvas canvas, string text, float x, float y, float size, SKColor colour)
+    private void Write(SKCanvas canvas, string text, float x, float y, float size, SKColor colour, SKTypeface? main = null)
     {
         using var paint = Pen(size);
         paint.Color = colour;
-        foreach (var run in Runs(text, size))
+        foreach (var run in Runs(text, size, main ?? _face))
         {
             paint.Typeface = run.Face;
 
@@ -207,16 +215,16 @@ public sealed class TextPainter : IDisposable
     private static SKPaint Pen(float size) => new() { IsAntialias = true, SubpixelText = true, TextSize = size };
 
     /// <summary>The text in stretches of one font each, with every digit a stretch of its own.</summary>
-    private List<Run> Runs(string text, float size)
+    private List<Run> Runs(string text, float size, SKTypeface main)
     {
         var runs = new List<Run>();
         using var paint = Pen(size);
-        paint.Typeface = _face;
+        paint.Typeface = main;
         float digit = 0;
         for (char c = '0'; c <= '9'; c++) digit = Math.Max(digit, paint.MeasureText(c.ToString()));
 
         var pending = new System.Text.StringBuilder();
-        SKTypeface face = _face;
+        SKTypeface face = main;
 
         void Close()
         {
@@ -234,13 +242,14 @@ public sealed class TextPainter : IDisposable
             if (element.Length == 1 && char.IsAsciiDigit(element[0]))
             {
                 Close();
-                runs.Add(new Run(element, _face, digit));
+                runs.Add(new Run(element, main, digit));
                 continue;
             }
 
             // Tabs and line breaks have no glyph; a lone half of a pair has no meaning.
             if (element.Length == 1 && (char.IsControl(element[0]) || char.IsSurrogate(element[0]))) element = " ";
-            var wanted = FaceFor(char.ConvertToUtf32(element, 0));
+            int character = char.ConvertToUtf32(element, 0);
+            var wanted = character < 0x7F || main.ContainsGlyph(character) ? main : FaceFor(character);
             if (!ReferenceEquals(wanted, face)) Close();
             face = wanted;
             pending.Append(element);
@@ -252,7 +261,6 @@ public sealed class TextPainter : IDisposable
 
     private SKTypeface FaceFor(int character)
     {
-        if (character < 0x7F || _face.ContainsGlyph(character)) return _face;
         if (_others.TryGetValue(character, out var known)) return known;
 
         var found = SKFontManager.Default.MatchCharacter(_face.FamilyName, SKFontStyleWeight.SemiBold,
@@ -267,5 +275,6 @@ public sealed class TextPainter : IDisposable
     {
         foreach (var face in _others.Values.Distinct()) face.Dispose();
         _face.Dispose();
+        _bold.Dispose();
     }
 }

@@ -38,7 +38,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
         {
             if (string.Equals(Path.GetFullPath(segment.Source.Path), path, StringComparison.OrdinalIgnoreCase))
             {
-                throw new MediaException("The export cannot replace one of the videos it is made from");
+                throw new MediaException("You can't export over one of the source videos");
             }
         }
 
@@ -57,7 +57,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
                 if (!mixer.IsSilent)
                 {
                     sound = Path.Combine(work, "sound.wav");
-                    mixer.WriteWav(plan, sound, new Stage(progress, plan, "Mixing the sound", 0, 0.03).Fraction, cancel);
+                    mixer.WriteWav(plan, sound, new Stage(progress, plan, "Mixing audio", 0, 0.03).Fraction, cancel);
                 }
             }
 
@@ -85,7 +85,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new MediaException($"The export could not be written: {ex.Message}", ex);
+            throw new MediaException($"Couldn't write the export: {ex.Message}", ex);
         }
         finally
         {
@@ -162,7 +162,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
             throw new MediaException($"ffmpeg stopped after {written} frames: {process.LastError}", ex);
         }
 
-        if (written != plan.TotalFrames) throw new MediaException($"{written} frames were drawn instead of {plan.TotalFrames}");
+        if (written != plan.TotalFrames) throw new MediaException($"Only {written} of {plan.TotalFrames} frames were drawn");
 
         process.CloseInput();
         Finished(process, cancel);
@@ -201,16 +201,16 @@ public sealed class Exporter(string ffmpeg, string workFolder)
             if (attempt == 0)
             {
                 Encode([.. start, .. rate, "-pass", "1", "-fps_mode", "passthrough", "-an", "-f", "null", "-"],
-                    new Stage(progress, plan, "Measuring", 0.5, 0.7), cancel);
+                    new Stage(progress, plan, "First pass", 0.5, 0.7), cancel);
             }
 
             string[] input = sound is null ? start : [.. start, "-i", sound, "-map", "0:v", "-map", "1:a"];
             Encode([.. input, .. rate, "-pass", "2", .. Finish(plan, audio), output],
-                new Stage(progress, plan, "Compressing to size", 0.7, 1), cancel);
+                new Stage(progress, plan, "Second pass", 0.7, 1), cancel);
 
             long size = new FileInfo(output).Length;
             if (size <= target) return;
-            if (attempt == 3) throw new MediaException($"The video could not be made smaller than {size / 1_000_000.0:0.0} MB");
+            if (attempt == 3) throw new MediaException($"Couldn't get the video below {plan.Settings.TargetMegabytes} MB. Try 720p, 30 fps or a higher limit.");
             video = (long)(video * 0.97 * target / size);
         }
     }
@@ -233,7 +233,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
         var made = MediaProbe.Open(path, null, cancel);
         if (made.FrameCount != plan.TotalFrames)
         {
-            throw new MediaException($"The encoder wrote {made.FrameCount} frames instead of {plan.TotalFrames}, so the file was not kept");
+            throw new MediaException($"The export had {made.FrameCount} frames instead of {plan.TotalFrames}, so it was deleted");
         }
 
         for (int i = 0; i < made.FrameCount; i++)
@@ -241,7 +241,7 @@ public sealed class Exporter(string ffmpeg, string workFolder)
             var off = (made.PtsOf(i) - made.First) * made.TimeBase - i / plan.Rate;
             if (off > made.TimeBase || off < -made.TimeBase)
             {
-                throw new MediaException($"Frame {i} of the export has the wrong time, so the file was not kept");
+                throw new MediaException($"Frame {i} of the export had the wrong timestamp, so it was deleted");
             }
         }
     }

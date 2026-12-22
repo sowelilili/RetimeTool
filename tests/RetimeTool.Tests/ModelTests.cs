@@ -158,6 +158,17 @@ public sealed class ModelTests : IDisposable
         Assert.True(ProjectFile.Read(text.Replace("0.5", "7"), null).Lanes[0].Crop.IsWhole);
     }
 
+    [Theory]
+    [InlineData("3")]
+    [InlineData("2")]
+    [InlineData("99")]
+    public void Projects_from_when_they_had_the_decimals_still_open(string decimals)
+    {
+        var project = ProjectFile.Read("{\"version\":2,\"lanes\":[],\"export\":{\"height\":720,\"timerDecimals\":" + decimals + ",\"labels\":false}}", null);
+        Assert.Equal((720, false), (project.Export.Height, project.Export.Labels));
+        Assert.DoesNotContain("ecimals", ProjectFile.Write(project, null));
+    }
+
     [Fact]
     public void Cuts_move_to_a_file_that_stands_in_for_a_missing_one()
     {
@@ -201,6 +212,15 @@ public sealed class ModelTests : IDisposable
         var settings = new AppSettings { DownloadFolder = @"D:\x", HardwareDecoding = false };
         Assert.Null(settings.Save(_folder));
         Assert.Equal((@"D:\x", false), (AppSettings.Load(_folder).Downloads, AppSettings.Load(_folder).HardwareDecoding));
+
+        // Two decimals until another number is chosen, and only numbers there are.
+        Assert.Equal(2, AppSettings.Load(_folder).Decimals);
+        foreach (var (written, read) in new[] { (1, 1), (3, 3), (0, 1), (9, 3) })
+        {
+            File.WriteAllText(Path.Combine(_folder, "settings.json"), $"{{\"Decimals\": {written}}}");
+            Assert.Equal(read, AppSettings.Load(_folder).Decimals);
+        }
+
         File.WriteAllText(Path.Combine(_folder, "settings.json"), "{ not json");
         Assert.Equal(AppSettings.DefaultDownloadFolder, AppSettings.Load(_folder).Downloads);
     }

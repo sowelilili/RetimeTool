@@ -20,13 +20,19 @@ public sealed class ImGuiController : IDisposable
         layout (location = 1) in vec2 UV;
         layout (location = 2) in vec4 Color;
         uniform mat4 ProjMtx;
+        uniform float Rows;
+        uniform vec2 Solid;
         out vec2 Frag_UV;
         out vec4 Frag_Color;
         void main()
         {
             Frag_UV = UV;
             Frag_Color = Color;
-            gl_Position = ProjMtx * vec4(Position.xy, 0, 1);
+            // ImGui puts letters on whole points. Where those are not whole pixels, they are moved to
+            // the nearest row, or every other line of text would be blurred.
+            bool letter = Rows > 0 && UV != Solid;
+            float y = letter ? floor(Position.y * Rows + 0.5) / Rows : Position.y;
+            gl_Position = ProjMtx * vec4(Position.x, y, 0, 1);
         }
         """;
 
@@ -64,15 +70,21 @@ public sealed class ImGuiController : IDisposable
     private int _fontTexture;
     private int _uniformProjection;
     private int _uniformTexture;
+    private int _uniformRows;
+    private int _uniformSolid;
     private float _scrollX;
     private float _scrollY;
     private ImGuiMouseCursor _cursor = ImGuiMouseCursor.Arrow;
     private bool _disposed;
+    private readonly float? _displayScale;
 
     /// <param name="window">The window this controller draws into. Its GL context must be current.</param>
-    public ImGuiController(NativeWindow window)
+    /// <param name="displayScale">Display scaling to go by instead of the display's own.</param>
+    public ImGuiController(NativeWindow window, float? displayScale = null)
     {
         _window = window;
+        _displayScale = displayScale;
+        Scale = WantedScale();
 
         Context = ImGui.CreateContext();
         ImGui.SetCurrentContext(Context);
@@ -85,7 +97,7 @@ public sealed class ImGuiController : IDisposable
             io.NativePtr->IniFilename = null;
         }
 
-        LoadFonts(io);
+        LoadFonts(io, Scale);
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
         // No keyboard navigation: the arrow keys and the space bar belong to the videos.
         io.KeyRepeatDelay = 0.25f;
@@ -100,6 +112,35 @@ public sealed class ImGuiController : IDisposable
     }
 
     public IntPtr Context { get; }
+
+    /// <summary>
+    /// Pixels to a point. ImGui and the panels count in points throughout; only the fonts are made at
+    /// their size in pixels, and the picture is stretched on its way to the screen.
+    /// </summary>
+    public float Scale { get; private set; }
+
+    private unsafe float WantedScale()
+    {
+        var client = _window.ClientSize;
+        if (client.X <= 0 || client.Y <= 0) return Scale > 0 ? Scale : 1;
+        float display;
+        if (_displayScale is { } given) display = given;
+        else GLFW.GetWindowContentScale(_window.WindowPtr, out display, out _);
+        return UiScale.For(display, client.X, client.Y);
+    }
+
+    /// <summary>Follows the window to a display of another scaling.</summary>
+    private void FollowScale(ImGuiIOPtr io)
+    {
+        float wanted = WantedScale();
+        if (wanted == Scale) return;
+        Scale = wanted;
+        io.Fonts.Clear();
+        foreach (var range in Ranges) range.Free();
+        Ranges.Clear();
+        LoadFonts(io, Scale);
+        RecreateFontTexture();
+    }
 
     private void OnTextInput(OpenTK.Windowing.Common.TextInputEventArgs args)
     {
@@ -116,7 +157,7 @@ public sealed class ImGuiController : IDisposable
     /// <summary>The size of ordinary text, and of the times that are the point of the app.</summary>
     public const float TextSize = 16f;
 
-    private const float TimeSize = 27f;
+    public const float TimeSize = 27f;
 
     /// <summary>For the lane times. The ordinary font when the system has no other.</summary>
     public static ImFontPtr BigFont { get; private set; }
@@ -129,8 +170,9 @@ public sealed class ImGuiController : IDisposable
     /// for the names that need one. Whatever is missing is left out; ImGui's built-in font is the
     /// last resort.
     /// </summary>
-    private static unsafe void LoadFonts(ImGuiIOPtr io)
+    private static unsafe void LoadFonts(ImGuiIOPtr io, float scale)
     {
+        io.FontGlobalScale = 1 / scale;
         string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         string text = Path.Combine(fonts, "segoeui.ttf");
         if (!File.Exists(text))
@@ -140,7 +182,7 @@ public sealed class ImGuiController : IDisposable
             return;
         }
 
-        io.Fonts.AddFontFromFileTTF(text, TextSize, null, Pin(
+        io.Fonts.AddFontFromFileTTF(text, TextSize * scale, null, Pin(
         [
             0x0020, 0x00FF, 0x0100, 0x024F, // Latin and its extensions
             0x0370, 0x052F, // Greek and Cyrillic
@@ -150,14 +192,14 @@ public sealed class ImGuiController : IDisposable
         ]));
 
         string japanese = Path.Combine(fonts, "YuGothM.ttc");
-        if (File.Exists(japanese)) Merge(io, japanese, TextSize, 0, io.Fonts.GetGlyphRangesJapanese());
+        if (File.Exists(japanese)) Merge(io, japanese, TextSize * scale, 0, io.Fonts.GetGlyphRangesJapanese());
 
         string icons = Path.Combine(fonts, "segmdl2.ttf");
         HasIcons = File.Exists(icons);
-        if (HasIcons) Merge(io, icons, 15f, 2f, Pin([0xE700, 0xE900, 0]));
+        if (HasIcons) Merge(io, icons, 15f * scale, 2f * scale, Pin([0xE700, 0xE900, 0]));
 
         string heavy = Path.Combine(fonts, "seguisb.ttf");
-        BigFont = io.Fonts.AddFontFromFileTTF(File.Exists(heavy) ? heavy : text, TimeSize, null, Pin([0x0020, 0x007E, 0]));
+        BigFont = io.Fonts.AddFontFromFileTTF(File.Exists(heavy) ? heavy : text, TimeSize * scale, null, Pin([0x0020, 0x007E, 0]));
     }
 
     private static IntPtr Pin(ushort[] ranges)
@@ -235,7 +277,7 @@ public sealed class ImGuiController : IDisposable
 
         var colours = style.Colors;
         colours[(int)ImGuiCol.Text] = new Vector4(0.10f, 0.10f, 0.13f, 1f);
-        colours[(int)ImGuiCol.TextDisabled] = new Vector4(0.55f, 0.55f, 0.58f, 1f);
+        colours[(int)ImGuiCol.TextDisabled] = new Vector4(0.43f, 0.43f, 0.47f, 1f);
         colours[(int)ImGuiCol.WindowBg] = new Vector4(0.97f, 0.97f, 0.98f, 1f);
         colours[(int)ImGuiCol.ChildBg] = new Vector4(0.96f, 0.96f, 0.97f, 1f);
         colours[(int)ImGuiCol.PopupBg] = new Vector4(0.98f, 0.98f, 0.99f, 1f);
@@ -303,6 +345,8 @@ public sealed class ImGuiController : IDisposable
         _shader = CompileProgram(VertexShaderSource, FragmentShaderSource);
         _uniformProjection = GL.GetUniformLocation(_shader, "ProjMtx");
         _uniformTexture = GL.GetUniformLocation(_shader, "Texture");
+        _uniformRows = GL.GetUniformLocation(_shader, "Rows");
+        _uniformSolid = GL.GetUniformLocation(_shader, "Solid");
 
         int stride = Unsafe.SizeOf<ImDrawVert>();
         GL.EnableVertexAttribArray(0);
@@ -373,12 +417,13 @@ public sealed class ImGuiController : IDisposable
         ImGui.SetCurrentContext(Context);
         var io = ImGui.GetIO();
 
+        FollowScale(io);
         var client = _window.ClientSize;
         var framebuffer = _window.FramebufferSize;
-        io.DisplaySize = new Vector2(client.X, client.Y);
+        io.DisplaySize = new Vector2(client.X, client.Y) / Scale;
         io.DisplayFramebufferScale = client.X > 0 && client.Y > 0
-            ? new Vector2((float)framebuffer.X / client.X, (float)framebuffer.Y / client.Y)
-            : Vector2.One;
+            ? new Vector2((float)framebuffer.X / client.X, (float)framebuffer.Y / client.Y) * Scale
+            : new Vector2(Scale);
         io.DeltaTime = deltaSeconds > 0 ? deltaSeconds : 1f / 60f;
 
         UpdateInput(io);
@@ -396,7 +441,7 @@ public sealed class ImGuiController : IDisposable
         if (IgnoreInput) return;
 
         var mouse = _window.MouseState;
-        io.AddMousePosEvent(mouse.X, mouse.Y);
+        io.AddMousePosEvent(mouse.X / Scale, mouse.Y / Scale);
         io.AddMouseButtonEvent(0, mouse[MouseButton.Left]);
         io.AddMouseButtonEvent(1, mouse[MouseButton.Right]);
         io.AddMouseButtonEvent(2, mouse[MouseButton.Middle]);
@@ -483,6 +528,8 @@ public sealed class ImGuiController : IDisposable
         GL.UseProgram(_shader);
         GL.UniformMatrix4(_uniformProjection, 1, false, ref projection.M11);
         GL.Uniform1(_uniformTexture, 0);
+        var solid = ImGui.GetIO().Fonts.TexUvWhitePixel;
+        GL.Uniform2(_uniformSolid, solid.X, solid.Y);
         GL.ActiveTexture(TextureUnit.Texture0);
 
         GL.BindVertexArray(_vertexArray);
@@ -490,6 +537,7 @@ public sealed class ImGuiController : IDisposable
         GL.BindBuffer(BufferTarget.ElementArrayBuffer, _indexBuffer);
 
         var scale = drawData.FramebufferScale;
+        bool uneven = Scale != MathF.Floor(Scale);
 
         for (int n = 0; n < drawData.CmdListsCount; n++)
         {
@@ -526,6 +574,7 @@ public sealed class ImGuiController : IDisposable
 
                 GL.Scissor((int)x0, framebuffer.Y - (int)y1, (int)(x1 - x0), (int)(y1 - y0));
                 GL.BindTexture(TextureTarget.Texture2D, (int)command.TextureId);
+                GL.Uniform1(_uniformRows, uneven && command.TextureId == _fontTexture ? scale.Y : 0f);
                 GL.DrawElementsBaseVertex(
                     PrimitiveType.Triangles,
                     (int)command.ElemCount,

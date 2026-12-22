@@ -183,7 +183,7 @@ internal sealed class LanePump : IDisposable
             _current = null;
             if (!_ready.TryTake(out var next, Timeout.Infinite, cancel))
             {
-                throw new MediaException(_error?.Message ?? $"The pictures of {_lane.Label} ended early, at frame {frame}", _error);
+                throw new MediaException(_error?.Message ?? $"{_lane.Label} ended early, at frame {frame}", _error);
             }
 
             _current = next;
@@ -258,7 +258,7 @@ internal sealed class LanePump : IDisposable
             // The file ended before the segment did: hold its last picture for the time that is left.
             while (show is { } due)
             {
-                if (last is null) throw new MediaException($"{segment.Source.Name} gave no pictures at frame {due.Frame}");
+                if (last is null) throw new MediaException($"Couldn't decode {segment.Source.Name} at frame {due.Frame}");
                 Substituted++;
                 Emit(scaler, last, due.From, due.Until);
                 at = due.Until;

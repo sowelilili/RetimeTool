@@ -21,6 +21,14 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The parts of the app that are plain arithmetic and words. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RetimeTool.App\WindowGeometry.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\UiScale.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\Panels\ButtonRow.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\Panels\Labels.cs" LinkBase="App" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\RetimeTool.Core\RetimeTool.Core.csproj" />
 

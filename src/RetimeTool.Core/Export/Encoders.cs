@@ -19,7 +19,7 @@ public static class Encoders
         "h264_nvenc" => "NVIDIA (h264_nvenc)",
         "h264_amf" => "AMD (h264_amf)",
         "h264_qsv" => "Intel (h264_qsv)",
-        Software => "Processor (libx264)",
+        Software => "CPU (libx264)",
         _ => encoder,
     };
 

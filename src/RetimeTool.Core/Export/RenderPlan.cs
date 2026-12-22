@@ -17,9 +17,10 @@ public sealed record RenderLane(int LaneIndex, string Label, int Colour, CropBox
 /// </summary>
 public sealed class RenderPlan
 {
-    private RenderPlan(ExportSettings settings, Rational rate, GridLayout layout, IReadOnlyList<RenderLane> lanes)
+    private RenderPlan(ExportSettings settings, int decimals, Rational rate, GridLayout layout, IReadOnlyList<RenderLane> lanes)
     {
         Settings = settings;
+        Decimals = decimals;
         Rate = rate;
         Layout = layout;
         Lanes = lanes;
@@ -29,6 +30,9 @@ public sealed class RenderPlan
     }
 
     public ExportSettings Settings { get; }
+
+    /// <summary>For every time on the picture: the running timers, the final times and the gaps.</summary>
+    public int Decimals { get; }
 
     public Rational Rate { get; }
 
@@ -47,23 +51,23 @@ public sealed class RenderPlan
     public Rational Duration => TotalFrames / Rate;
 
     /// <exception cref="MediaException">When there is nothing to show, or a file is not open.</exception>
-    public static RenderPlan Create(Project project, Func<string, SourceInfo?> open)
+    public static RenderPlan Create(Project project, Func<string, SourceInfo?> open, int decimals = TimeText.UsualDecimals)
     {
         var settings = project.Export;
         var used = project.Lanes.Select((lane, index) => (Lane: lane, Index: index)).Where(l => !l.Lane.IsEmpty).ToList();
-        if (used.Count == 0) throw new MediaException("There are no videos in the project");
+        if (used.Count == 0) throw new MediaException("There are no videos in this project");
 
         var timings = new List<LaneTiming>();
         foreach (var (lane, index) in used)
         {
-            timings.Add(LaneTiming.Of(lane, open) ?? throw new MediaException($"A file of {Name(lane, index)} is missing or not read yet"));
+            timings.Add(LaneTiming.Of(lane, open) ?? throw new MediaException($"A file in {Name(lane, index)} is missing or still opening"));
         }
 
         var rate = settings.FixedRate ?? FrameRates.ForExport(timings.SelectMany(t => t.Segments).Select(s => s.Source.Rate));
         var layout = GridLayout.For(used.Count, settings.Arrangement, settings.Height, settings.TrimFrame);
         var lanes = used.Select((l, i) => new RenderLane(l.Index, Name(l.Lane, l.Index), l.Lane.Colour, l.Lane.Crop,
             layout.Cells[i], new LaneSchedule(timings[i], rate), l.Lane.Volume, l.Lane.Muted)).ToList();
-        return new RenderPlan(settings, rate, layout, lanes);
+        return new RenderPlan(settings, decimals, rate, layout, lanes);
     }
 
     public static string Name(Lane lane, int index) =>
@@ -80,19 +84,19 @@ public sealed class RenderPlan
 
         // A variable-rate file may be over a rounding's width before its last timestamp says so.
         var time = Rational.Min(schedule.TimeAt(outputFrame), Lanes[lane].Time);
-        return TimeText.Format(time, Settings.TimerDecimals);
+        return TimeText.Format(time, Decimals);
     }
 
-    /// <summary>The final time as the app shows it, always to the millisecond.</summary>
-    public string FinalText(int lane) => TimeText.Format(Lanes[lane].Time);
+    /// <summary>The final time as the app shows it.</summary>
+    public string FinalText(int lane) => TimeText.Format(Lanes[lane].Time, Decimals);
 
-    /// <summary>"+0.900", or null for the fastest lane, for a lane on its own, and when gaps are off.</summary>
+    /// <summary>"+0.90", or null for the fastest lane, for a lane on its own, and when gaps are off.</summary>
     public string? GapText(int lane)
     {
         if (!Settings.Gaps || Lanes.Count < 2 || IsFastest(lane)) return null;
-        return TimeText.FormatGap(Lanes[lane].Time, Fastest);
+        return TimeText.FormatGap(Lanes[lane].Time, Fastest, Decimals);
     }
 
     /// <summary>By the times as shown: two runs that read the same are both the fastest.</summary>
-    public bool IsFastest(int lane) => TimeText.Milliseconds(Lanes[lane].Time) == TimeText.Milliseconds(Fastest);
+    public bool IsFastest(int lane) => TimeText.Units(Lanes[lane].Time, Decimals) == TimeText.Units(Fastest, Decimals);
 }

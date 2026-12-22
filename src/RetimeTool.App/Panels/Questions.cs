@@ -17,20 +17,35 @@ public static class Questions
 
     private static void DrawDrop(AppState state, int lane, IReadOnlyList<string> files)
     {
-        bool open = Ui.BeginModal("Replace or append?", 470);
+        bool open = Ui.BeginModal("Add video", 470);
         bool done = !open;
         if (open)
         {
             string what = files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} videos";
-            Ui.Hint($"{RenderPlan.Name(state.Session[lane], lane)} already has a video. What should happen with {what}?");
+            Ui.Plain($"{RenderPlan.Name(state.Session[lane], lane)} already has a video. Where should {what} go?");
             ImGui.Spacing();
-            if (Ui.MainButton("Append", new Vector2(110, 0)))
+
+            // With a panel free, a second video is nearly always there to be compared.
+            if (state.FirstEmpty is { } empty)
+            {
+                if (Ui.MainButton("New panel", new Vector2(110, 0)))
+                {
+                    state.AddFile(empty.Index, files[0], append: false);
+                    state.Focus = empty.Index;
+                    done = true;
+                }
+
+                Ui.Tooltip("Compare it side by side");
+                ImGui.SameLine();
+            }
+
+            if (ImGui.Button("Append", new Vector2(110, 0)))
             {
                 foreach (string file in files) state.AddFile(lane, file, append: true);
                 done = true;
             }
 
-            Ui.Tooltip("Plays after what is there, as one run: for a recording in several files");
+            Ui.Tooltip("For a run recorded in several files. Plays after the first one and counts as the same run.");
             ImGui.SameLine();
             if (ImGui.Button("Replace", new Vector2(110, 0)))
             {
@@ -39,19 +54,6 @@ public static class Questions
             }
 
             ImGui.SameLine();
-            if (state.FirstEmpty is { } empty)
-            {
-                if (ImGui.Button("Beside it", new Vector2(110, 0)))
-                {
-                    state.AddFile(empty.Index, files[0], append: false);
-                    state.Focus = empty.Index;
-                    done = true;
-                }
-
-                Ui.Tooltip("Goes into the next empty place, to be compared with it");
-                ImGui.SameLine();
-            }
-
             if (ImGui.Button("Cancel", new Vector2(80, 0))) done = true;
             if (done) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
@@ -62,11 +64,11 @@ public static class Questions
 
     private static void DrawUnsaved(AppState state, Action next)
     {
-        bool open = Ui.BeginModal("Save the changes?", 400);
+        bool open = Ui.BeginModal("Save changes?", 400);
         bool done = !open;
         if (open)
         {
-            Ui.Hint($"{state.Title} has changes that are not saved in a project file.");
+            Ui.Plain($"{state.Title} has unsaved changes.");
             ImGui.Spacing();
             if (Ui.MainButton("Save", new Vector2(110, 0)))
             {

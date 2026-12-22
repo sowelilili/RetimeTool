@@ -18,10 +18,13 @@ public sealed class HeadlessRun
 
     public (int Width, int Height)? Size { get; init; }
 
+    /// <summary>The display scaling to draw as if there were, whatever the display has.</summary>
+    public float Scale { get; init; } = 1;
+
     /// <summary>Seconds into each file to put the playheads at, or into the comparison.</summary>
     public Rational? At { get; init; }
 
-    /// <summary>What to open once the videos are: comparison, export, import, settings, crop or drop.</summary>
+    /// <summary>What to open once the videos are: comparison, export, import, settings, shortcuts, crop or drop.</summary>
     public string? Show { get; init; }
 
     public InputScript? Script { get; init; }
@@ -71,6 +74,9 @@ public sealed class HeadlessRun
                 break;
             case "settings":
                 SettingsDialog.Open(state);
+                break;
+            case "shortcuts":
+                ShortcutsDialog.Open();
                 break;
             case "crop":
                 state.Lanes[0].Cropping = true;

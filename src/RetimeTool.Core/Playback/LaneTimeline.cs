@@ -4,6 +4,9 @@ using RetimeTool.Core.Timing;
 
 namespace RetimeTool.Core.Playback;
 
+/// <summary>Whether a frame is counted, and why not: only what lies between counted parts was cut.</summary>
+public enum FrameState { Kept, BeforeStart, Cut, AfterEnd }
+
 /// <summary>
 /// What a lane's timeline shows: its files end to end, whole, with what was cut out of them still
 /// there to be seen and put back. A place on it is a frame number counted through all the files;
@@ -102,6 +105,14 @@ public sealed class LaneTimeline
     }
 
     public bool IsKept(int place) => Kept().Any(k => place >= k.From && place < k.Until);
+
+    public FrameState StateAt(int place)
+    {
+        var kept = Kept().ToList();
+        if (kept.Any(k => place >= k.From && place < k.Until)) return FrameState.Kept;
+        if (kept.Count == 0) return FrameState.Cut;
+        return place < kept[0].From ? FrameState.BeforeStart : place >= kept[^1].Until ? FrameState.AfterEnd : FrameState.Cut;
+    }
 
     /// <summary>
     /// The lane's own time at a place: what its timer reads there. Null before the start, in a cut

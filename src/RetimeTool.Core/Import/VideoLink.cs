@@ -33,11 +33,11 @@ public sealed partial record VideoLink(VideoSite Site, string Id, Rational? Star
         link = null;
         text = text?.Trim() ?? string.Empty;
         if (text.Length == 0) return "Paste a YouTube or Twitch link";
-        if (text.Length > 2000 || text.Any(char.IsWhiteSpace)) return "That is not a single link";
+        if (text.Length > 2000 || text.Any(char.IsWhiteSpace)) return "Paste one link only";
         if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return "That is not a link";
-        if (uri.Scheme is not ("http" or "https")) return "Only web links can be imported";
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort) return "Only plain YouTube and Twitch links can be imported";
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return "That isn't a link";
+        if (uri.Scheme is not ("http" or "https")) return "Only YouTube and Twitch links work";
+        if (!string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort) return "Only YouTube and Twitch links work";
 
         string host = uri.IdnHost.ToLowerInvariant();
         if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
@@ -72,13 +72,13 @@ public sealed partial record VideoLink(VideoSite Site, string Id, Rational? Star
         if (found is null)
         {
             return host is "youtube.com" or "youtu.be" or "twitch.tv" or "clips.twitch.tv"
-                ? "That link is not to a single video or clip"
-                : "Only YouTube and Twitch links can be imported";
+                ? "That link doesn't go to a single video or clip"
+                : "Only YouTube and Twitch links work";
         }
 
         var (site, name) = found.Value;
         var shape = site switch { VideoSite.YouTube => YouTubeId(), VideoSite.TwitchVideo => TwitchId(), _ => ClipSlug() };
-        if (name is null || !shape.IsMatch(name)) return "That link is not to a single video or clip";
+        if (name is null || !shape.IsMatch(name)) return "That link doesn't go to a single video or clip";
 
         Rational? start = null;
         string? time = query.GetValueOrDefault("t") ?? query.GetValueOrDefault("start") ?? query.GetValueOrDefault("time_continue");
