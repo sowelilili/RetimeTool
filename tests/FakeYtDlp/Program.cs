@@ -17,13 +17,13 @@ Console.WriteLine("[info] not a progress line");
 File.WriteAllText(path + ".part", "half");
 for (int i = 1; i <= 4 || url.Contains("slow"); i++)
 {
-    Console.WriteLine($"RGRID|downloading|{Math.Min(i, 3) * 250}|NA|1000.0|2048.5|{4 - Math.Min(i, 3)}");
+    Console.WriteLine($"RTOOL|downloading|{Math.Min(i, 3) * 250}|NA|1000.0|2048.5|{4 - Math.Min(i, 3)}");
     Thread.Sleep(url.Contains("slow") ? 50 : 1);
 }
 
-Console.WriteLine("RGRID|finished|1000|1000|NA|NA|NA");
+Console.WriteLine("RTOOL|finished|1000|1000|NA|NA|NA");
 File.Move(path + ".part", path, true);
 File.WriteAllText(path, "whole");
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-Console.WriteLine($"RGRID-FILE|{path}");
+Console.WriteLine($"RTOOL-FILE|{path}");
 return 0;

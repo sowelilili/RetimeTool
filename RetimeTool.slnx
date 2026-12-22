@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RetimeTool.App/RetimeTool.App.csproj" />
+    <Project Path="src/RetimeTool.Core/RetimeTool.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FakeYtDlp/FakeYtDlp.csproj" />
+    <Project Path="tests/RetimeTool.Tests/RetimeTool.Tests.csproj" />
+  </Folder>
+</Solution>

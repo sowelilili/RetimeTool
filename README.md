@@ -1,4 +1,4 @@
-# Retime Grid
+# Retime Tool
 
 Retimes speedrun videos to the frame and puts up to four of them side by side in one video, with
 timers. Videos that finish early go black and show their time.
@@ -7,9 +7,9 @@ timers. Videos that finish early go black and show their time.
 
 Windows, 64-bit, with the .NET 8 SDK or a newer one:
 
-    dotnet run -c Release --project src/RetimeGrid.App
+    dotnet run -c Release --project src/RetimeTool.App
 
-After a build the program is `src\RetimeGrid.App\bin\Release\net8.0\win-x64\RetimeGrid.exe`.
+After a build the program is `src\RetimeTool.App\bin\Release\net8.0\win-x64\RetimeTool.exe`.
 Exporting needs `ffmpeg.exe` on the PATH, beside the program, or named in Settings. Importing links
 needs `yt-dlp.exe`; if there is none, the app offers to download the official one and checks it
 against its published checksum.
@@ -76,14 +76,18 @@ scrubs. On the timeline click or drag to seek, wheel to zoom, Shift+wheel or mid
 
 ## Files
 
-Projects are `.rgrid` files; the videos themselves are only ever read. Settings and the session are
-in `%APPDATA%\RetimeGrid`, downloads in `Retime Grid` in your Videos folder unless Settings says
-otherwise. `RetimeGrid.exe --help` lists the options for running without a window.
+Projects are `.retime` files; the videos themselves are only ever read. Settings and the session are
+in `%APPDATA%\RetimeTool`, downloads in `Retime Tool` in your Videos folder unless Settings says
+otherwise. `RetimeTool.exe --help` lists the options for running without a window.
 
 ## Tests
 
     dotnet test
 
 They make their own small videos with ffmpeg, in which every frame carries its number, and read the
-numbers back out of the exports. No test uses the network. `RETIMEGRID_BENCH=<video>` adds speed
+numbers back out of the exports. No test uses the network. `RETIMETOOL_BENCH=<video>` adds speed
 measurements on a real recording.
+
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE). The app uses the FFmpeg libraries, in a build that is itself under the GPL.
