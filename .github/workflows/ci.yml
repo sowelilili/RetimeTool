@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs the same two jobs, so that nothing is released that CI does not try.
+  workflow_call:
+    inputs:
+      version:
+        description: The version to build, without the v
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # .NET 8 to run the tests on; a newer SDK because .NET 8's cannot read the .slnx file.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Restore
+        run: |
+          . packaging/common.ps1
+          trap { Stop-Script $_ }
+          Invoke-Tool dotnet @('restore', 'RetimeTool.slnx')
+
+      - name: Build
+        run: |
+          . packaging/common.ps1
+          trap { Stop-Script $_ }
+          Invoke-Tool dotnet @('build', 'RetimeTool.slnx', '-c', 'Release', '--no-restore')
+
+      - name: Fetch ffmpeg
+        run: packaging/fetch.ps1 -Name ffmpeg -Destination "$env:RUNNER_TEMP/ffmpeg"
+
+      - name: Fetch Mesa
+        run: packaging/fetch.ps1 -Name mesa -Destination "$env:RUNNER_TEMP/mesa"
+
+      - name: Test
+        run: packaging/test.ps1 -Ffmpeg "$env:RUNNER_TEMP/ffmpeg" -Mesa "$env:RUNNER_TEMP/mesa"
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Package
+        run: packaging/package.ps1 -Version $env:VERSION -Output dist
+
+      - name: Fetch Mesa
+        run: packaging/fetch.ps1 -Name mesa -Destination "$env:RUNNER_TEMP/mesa"
+
+      - name: Smoke-test the package
+        run: packaging/smoke-test.ps1 -Zip "dist/RetimeTool-$env:VERSION-win-x64.zip" -Version $env:VERSION -Mesa "$env:RUNNER_TEMP/mesa"
+
+      # Only for a release or its dry run: CI has shown what it wanted to know.
+      - name: Keep the package
+        if: inputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

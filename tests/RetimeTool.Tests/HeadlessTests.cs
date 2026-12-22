@@ -30,7 +30,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         return (process.ExitCode, output.Result + errors.Result);
     }
 
-    [Fact]
+    [WindowFact]
     public void The_window_opens_loads_edits_and_closes()
     {
         string shot = Path.Combine(_folder, "shot.png");
@@ -50,7 +50,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// In a window of 1280x806 with one video the crop view shows the 320x180 picture at 3.0x, from
     /// (97, 88) on: a corner is at (97 + 3x, 88 + 3y).
     /// </summary>
-    [Theory]
+    [WindowTheory]
     [InlineData("drag 1057 628 757 388", "0,0,220,100")] // a corner, both edges
     [InlineData("drag 1057 358 577 358", "0,0,160,180")] // a side, one edge
     [InlineData("drag 97 358 1101 358", "304,0,320,180")] // past the other side: the smallest box, not a flipped one
@@ -69,7 +69,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Contains("place=0 ", output);
     }
 
-    [Fact]
+    [WindowFact]
     public void Seeking_and_cropping_are_separate_gestures()
     {
         var (code, output) = Run("--exit-after", "2", "--size", "1280x806", "--show", "crop",
@@ -95,7 +95,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// <summary>The first whole pixel of a frame; there are a few more frames than pixels.</summary>
     private static string X(int frame) => ((int)Math.Ceiling(17 + frame * 1120 / 1300.0)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    [Fact]
+    [WindowFact]
     public void A_marked_range_moves_to_a_new_panel_and_back()
     {
         string mark = $"drag {X(200)} 700 {X(500)} 700 shift; key shift+X";
@@ -112,7 +112,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Contains("focus=1", output);
     }
 
-    [Fact]
+    [WindowFact]
     public void What_cannot_be_moved_is_refused_with_a_reason()
     {
         var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", $"drag {X(50)} 700 {X(800)} 700 shift; key shift+X", "--open", Project());
@@ -126,7 +126,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Contains("remove one to make room", output);
     }
 
-    [Fact]
+    [WindowFact]
     public void The_last_session_comes_back_and_a_missing_file_is_only_missing()
     {
         var gone = Grid.Open(media.H264At30.Path).NewPart() with { Path = Path.Combine(_folder, "gone.mp4") };
