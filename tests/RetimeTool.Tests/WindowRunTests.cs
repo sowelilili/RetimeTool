@@ -101,8 +101,8 @@ public sealed partial class WindowRunTests(SharedMedia shared) : IClassFixture<S
         ProjectFile.Save(Grid.Project(Grid.Settings, Grid.Lane("slow", new Grid.Cut(media.H264At60, 0, 70)), Grid.Lane("fast", new Grid.Cut(media.H264At60, 0, 60))), file);
         if (decimals is not null) File.WriteAllText(Path.Combine(data, "settings.json"), $"{{\"Decimals\": {decimals}}}");
         string output = Run("--open", file, "--export", Path.Combine(_folder, "out.mp4"));
-        Assert.Contains(slow, output);
-        Assert.Contains(fast, output);
+        Assert.True(output.Contains(slow), output);
+        Assert.True(output.Contains(fast), output);
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);

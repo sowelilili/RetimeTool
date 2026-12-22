@@ -13,6 +13,9 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
 
     private readonly string _folder = Directory.CreateTempSubdirectory("retimetool-headless-").FullName;
 
+    /// <summary>Milliseconds every frame of the window takes longer; null leaves it to the environment.</summary>
+    private int? _frameDelay;
+
     private (int Code, string Output) Run(params string[] arguments)
     {
         var start = new ProcessStartInfo(Built.Find("src/RetimeTool.App", "RetimeTool.exe"))
@@ -20,6 +23,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
         foreach (string argument in (string[])["--data-dir", Path.Combine(_folder, "data"), .. arguments]) start.ArgumentList.Add(argument);
+        if (_frameDelay is { } delay) start.Environment["RETIMETOOL_FRAME_DELAY"] = $"{delay}";
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
@@ -43,8 +47,8 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
             "--do", "wheel 500 300 1; wheel 500 300 -1 shift; wheel 500 300 -1 ctrl; key I; key ctrl+Right; key ctrl+Right; key O",
             "--open", media.H264At60.Path);
         Assert.True(code == 0, output);
-        Assert.Contains("time=2.000 frames=120 place=249 exact=True", output);
-        Assert.Contains("notices=[]", output);
+        Assert.True(output.Contains("time=2.000 frames=120 place=249 exact=True"), output);
+        Assert.True(output.Contains("notices=[]"), output);
         Assert.True(new FileInfo(shot).Length > 10_000);
     }
 
@@ -66,9 +70,9 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     {
         var (code, output) = Run("--exit-after", "1", "--size", "1280x806", "--show", "crop", "--do", actions, "--open", media.H264At60.Path);
         Assert.True(code == 0, output);
-        Assert.Contains($"crop={box} ", output);
-        Assert.Contains("cropping=True", output);
-        Assert.Contains("place=0 ", output);
+        Assert.True(output.Contains($"crop={box} "), output);
+        Assert.True(output.Contains("cropping=True"), output);
+        Assert.True(output.Contains("place=0 "), output);
     }
 
     [WindowFact]
@@ -80,9 +84,9 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
 
         // The box changed without the playhead moving; the last drag, a tenth of the width, moved
         // the playhead by a tenth of the 21.667 s and left the box alone.
-        Assert.Contains("cropping=False", output);
-        Assert.Contains("crop=0,0,160,180", output);
-        Assert.Contains("place=130 ", output);
+        Assert.True(output.Contains("cropping=False"), output);
+        Assert.True(output.Contains("crop=0,0,160,180"), output);
+        Assert.True(output.Contains("place=130 "), output);
     }
 
     /// <summary>One lane of frames 100 to 700 without 300 to 400; the timeline runs from x = 17 to 1137 over 1300 frames.</summary>
@@ -97,21 +101,25 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// <summary>The first whole pixel of a frame; there are a few more frames than pixels.</summary>
     private static string X(int frame) => ((int)Math.Ceiling(17 + frame * 1120 / 1300.0)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    [WindowFact]
-    public void A_marked_range_moves_to_a_new_panel_and_back()
+    /// <param name="delay">Also at eight frames a second, as on a machine without a graphics card.</param>
+    [WindowTheory]
+    [InlineData(null)]
+    [InlineData(120)]
+    public void A_marked_range_moves_to_a_new_panel_and_back(int? delay)
     {
+        _frameDelay = delay;
         string mark = $"drag {X(200)} 700 {X(500)} 700 shift; key shift+X";
         var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", mark, "--open", Project());
         Assert.True(code == 0, output);
-        Assert.Contains("[1 \"Bob\" time=5.000 frames=300 ", output);
-        Assert.Contains("[2 \"Bob (cut)\" time=3.333 frames=200 place=200 exact=True pieces=2 crop=0,0,160,180 ", output);
-        Assert.Contains("muted=True] focus=2", output);
+        Assert.True(output.Contains("[1 \"Bob\" time=5.000 frames=300 "), output);
+        Assert.True(output.Contains("[2 \"Bob (cut)\" time=3.333 frames=200 place=200 exact=True pieces=2 crop=0,0,160,180 "), output);
+        Assert.True(output.Contains("muted=True] focus=2"), output);
 
         // Undone in the new panel, where the keyboard is, both are as they were.
         (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", mark + "; key ctrl+Z", "--open", Project());
         Assert.True(code == 0, output);
-        Assert.Contains("lanes=1 [1 \"Bob\" time=8.333 frames=500 ", output);
-        Assert.Contains("focus=1", output);
+        Assert.True(output.Contains("lanes=1 [1 \"Bob\" time=8.333 frames=500 "), output);
+        Assert.True(output.Contains("focus=1"), output);
     }
 
     /// <summary>
@@ -128,8 +136,8 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         ProjectFile.Save(project, file);
         var (code, output) = Run("--exit-after", "1", "--size", "1400x860", "--show", "comparison", "--at", "0.5", "--screenshot", shot, "--open", file);
         Assert.True(code == 0, output);
-        Assert.Contains("comparison=[at 30 of 260, ", output);
-        Assert.Contains("exact True", output);
+        Assert.True(output.Contains("comparison=[at 30 of 260, "), output);
+        Assert.True(output.Contains("exact True"), output);
         float[] place = output.Split("picture ")[1].Split(']')[0].Split(' ').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         TestMedia.Run($"-v error -y -i \"{shot}\" -vf format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,extractplanes=y -f rawvideo \"{raw}\"");
         byte[] screen = File.ReadAllBytes(raw);
@@ -179,13 +187,13 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     {
         var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", $"drag {X(50)} 700 {X(800)} 700 shift; key shift+X", "--open", Project());
         Assert.True(code == 0, output);
-        Assert.Contains("lanes=1 [1 \"Bob\" time=8.333 ", output);
-        Assert.Contains("nothing would be left", output);
+        Assert.True(output.Contains("lanes=1 [1 \"Bob\" time=8.333 "), output);
+        Assert.True(output.Contains("nothing would be left"), output);
 
         (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", "drag 200 320 300 320 shift; key shift+X", "--open", Project(4));
         Assert.True(code == 0, output);
-        Assert.Contains("[1 \"Bob\" time=8.333 ", output);
-        Assert.Contains("All four panels are in use", output);
+        Assert.True(output.Contains("[1 \"Bob\" time=8.333 "), output);
+        Assert.True(output.Contains("All four panels are in use"), output);
     }
 
     [WindowFact]
@@ -199,8 +207,8 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
 
         var (code, output) = Run("--exit-after", "1.5");
         Assert.True(code == 0, output);
-        Assert.Contains("\"kept\" time=1.000 frames=60 place=120 exact=True", output);
-        Assert.Contains("\"gone\" time=?", output);
+        Assert.True(output.Contains("\"kept\" time=1.000 frames=60 place=120 exact=True"), output);
+        Assert.True(output.Contains("\"gone\" time=?"), output);
         Assert.Equal(written, File.GetLastWriteTimeUtc(session));
     }
 
@@ -212,13 +220,13 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         ProjectFile.Save(project, file);
         var (code, output) = Run("--open", file, "--export", target);
         Assert.True(code == 0, output);
-        Assert.Contains("one: 1.00 ", output);
-        Assert.Contains("frames=120 ", output);
+        Assert.True(output.Contains("one: 1.00 "), output);
+        Assert.True(output.Contains("frames=120 "), output);
         Assert.Equal(120, MediaProbe.Open(target).FrameCount);
 
         (code, output) = Run("--open", file, "--export", target);
         Assert.Equal(1, code);
-        Assert.Contains("already exists", output);
+        Assert.True(output.Contains("already exists"), output);
         Assert.Equal(2, Run("--nonsense").Code);
     }
 

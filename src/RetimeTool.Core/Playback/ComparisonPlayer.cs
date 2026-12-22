@@ -21,12 +21,11 @@ public sealed class ComparisonPlayer : IDisposable
 
     private readonly RenderPlan _plan;
     private readonly bool _sound;
-    private readonly GridComposer _composer;
     private readonly Canvas _canvas;
     private readonly LaneReel[] _reels;
     private readonly PictureServer<CellPicture>[] _servers;
     private readonly CellPicture?[] _pictures;
-    private readonly Task _warm;
+    private readonly Task<GridComposer> _composer;
 
     /// <summary>What is on the canvas: the frame, and which picture of each lane.</summary>
     private readonly int[] _places;
@@ -45,7 +44,6 @@ public sealed class ComparisonPlayer : IDisposable
     {
         _plan = plan;
         _sound = sound;
-        _composer = new GridComposer(plan);
         _canvas = new Canvas(plan.Layout.Width, plan.Layout.Height);
         _pictures = new CellPicture?[plan.Lanes.Count];
         _places = new int[plan.Lanes.Count];
@@ -55,11 +53,13 @@ public sealed class ComparisonPlayer : IDisposable
         _servers = [.. plan.Lanes.Select((l, i) => new CellServer(l, _reels[i], mode, Sizes, pool, changed, together))];
 
         // Finding a font for a name can take longer than a screen, so that is over before it is needed.
-        _warm = Task.Run(() =>
+        _composer = Task.Run(() =>
         {
-            _composer.Compose(_canvas, 0, _ => null);
-            _composer.Compose(_canvas, plan.TotalFrames - 1, _ => null);
+            var composer = new GridComposer(plan);
+            composer.Compose(_canvas, 0, _ => null);
+            composer.Compose(_canvas, plan.TotalFrames - 1, _ => null);
             changed?.Invoke();
+            return composer;
         });
     }
 
@@ -123,7 +123,7 @@ public sealed class ComparisonPlayer : IDisposable
     /// </summary>
     public void Tick(Action<Canvas> show)
     {
-        if (_disposed || !_warm.IsCompleted) return;
+        if (_disposed || !_composer.IsCompleted) return;
         if (_clock is { } clock) Follow(clock);
         for (int i = 0; i < _servers.Length; i++)
         {
@@ -214,7 +214,7 @@ public sealed class ComparisonPlayer : IDisposable
 
     private void Compose(long frame, Action<Canvas> show)
     {
-        _composer.Compose(_canvas, frame, lane => _pictures[lane]?.Canvas);
+        _composer.Result.Compose(_canvas, frame, lane => _pictures[lane]?.Canvas);
         Release();
         _places.CopyTo(_composed, 0);
         ShownFrame = frame;
@@ -237,9 +237,9 @@ public sealed class ComparisonPlayer : IDisposable
         _disposed = true;
         Pause();
         foreach (var server in _servers) server.Dispose();
-        _warm.ContinueWith(_ =>
+        _composer.ContinueWith(made =>
         {
-            _composer.Dispose();
+            if (made.IsCompletedSuccessfully) made.Result.Dispose();
             _canvas.Dispose();
         }, TaskScheduler.Default);
     }

@@ -13,8 +13,12 @@ public sealed class SteadyTime
 {
     private const double Loose = 0.025;
 
+    /// <summary>Looks it takes to tell how long a screen lasts, which on some displays is a third of what it is on others.</summary>
+    private const int Looks = 9;
+
     private double _seen = double.NaN;
-    private double _screen = 1 / 60.0;
+    private readonly List<double> _steps = [];
+    private double _screen;
     private double _at;
 
     /// <param name="clock">What the clock says, in seconds.</param>
@@ -25,6 +29,13 @@ public sealed class SteadyTime
         double step = now - _seen;
         _seen = now;
         if (double.IsNaN(step) || clock <= 0) return _at = clock;
+
+        if (_steps.Count < Looks)
+        {
+            _steps.Add(step);
+            if (_steps.Count == Looks) _screen = Math.Max(0.001, _steps.Order().ElementAt(Looks / 2));
+            return _at = Math.Max(_at, clock);
+        }
 
         // How many screens went by, by the even time, which is off by one look's unevenness and not two.
         double screens = Math.Max(1, Math.Round((clock - _at) / _screen));

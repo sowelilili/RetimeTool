@@ -31,6 +31,12 @@ public sealed class HeadlessRun
 
     public InputScript? Script { get; init; }
 
+    /// <summary>
+    /// Milliseconds every frame of a headless run takes longer, from the environment: what a machine
+    /// without a graphics card is like, for the tests of the window.
+    /// </summary>
+    public int FrameDelay { get; } = int.TryParse(Environment.GetEnvironmentVariable("RETIMETOOL_FRAME_DELAY"), out int delay) ? Math.Clamp(delay, 0, 1000) : 0;
+
     /// <summary>Called on the render thread before every frame is drawn, for measuring.</summary>
     public Action<AppState>? EachFrame { get; init; }
 

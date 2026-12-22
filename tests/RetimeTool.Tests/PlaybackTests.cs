@@ -227,6 +227,7 @@ public sealed class PlaybackTests(SharedMedia shared) : IClassFixture<SharedMedi
     [InlineData(1 / 60.0)]
     [InlineData(1 / 59.94)]
     [InlineData(1 / 144.0)]
+    [InlineData(1 / 180.0)]
     public void An_uneven_look_at_the_clock_does_not_make_the_time_uneven(double screen)
     {
         var random = new Random(2);
@@ -235,9 +236,12 @@ public sealed class PlaybackTests(SharedMedia shared) : IClassFixture<SharedMedi
         int uneven = 0;
         for (int i = 1; i < 6000; i++)
         {
-            double now = i * screen + random.NextDouble() * 0.004, at = steady.Read(now, now + 100);
+            double now = i * screen + random.NextDouble() * Math.Min(0.004, screen * 0.6), at = steady.Read(now, now + 100);
             Assert.True(at >= before);
             Assert.InRange(Math.Abs(at - now), 0, 0.026);
+
+            // On a display with more screens than the video has frames every frame has its turn, from the first on.
+            if (screen < 0.01) Assert.InRange((int)(at * 60) - (int)(before * 60), 0, 1);
             if (i > 100 && Math.Abs(at - before - screen) > 0.0012) uneven++;
             before = at;
         }

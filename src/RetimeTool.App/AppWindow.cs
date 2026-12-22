@@ -97,6 +97,10 @@ public sealed class AppWindow : GameWindow
         _controller = new ImGuiController(this, _headless.IsHeadless ? _headless.Scale : null) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
         GL.ClearColor(0.94f, 0.94f, 0.95f, 1f);
         _state.Wake = Wake;
+
+        // It has a millisecond's work a screen and has to be on time with it, whatever else the
+        // machine is busy with: the decoders, an export, another program.
+        Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
     }
 
     // ------------------------------------------------------------------ resting
@@ -200,6 +204,8 @@ public sealed class AppWindow : GameWindow
         // ignores vertical sync, an idle editor must not keep a whole core busy.
         if (WindowState == WindowState.Minimized) Thread.Sleep(30);
         else if (args.Time < 0.002) Thread.Sleep(2);
+
+        if (_headless.IsHeadless && _headless.FrameDelay > 0) Thread.Sleep(_headless.FrameDelay);
 
         _elapsed += args.Time;
         bool last = false;

@@ -223,11 +223,13 @@ public class PictureServer<T> : IDisposable where T : class, IShared<T>
             _moved = now;
             _version++;
 
-            // Only for a hand that is too fast: whoever can be given every picture is.
+            // Only for a hand that is too fast: whoever can be given every picture is. Going forwards
+            // not too fast, the decoder is only late from getting there, and catches up.
             double skips = _speed / Screens;
+            int patience = _direction > 0 && skips < 4 ? 20 : 3;
             if (every || skips < 1.6) _stride = 1;
             else if (_stride > 1 && _ample) _stride--;
-            else if (_misses >= 3) _stride = (int)Math.Clamp(Math.Round(skips), Math.Max(2, _stride), WidestStride);
+            else if (_misses >= patience) _stride = (int)Math.Clamp(Math.Round(skips), Math.Max(2, _stride), WidestStride);
             if (_stride == 1 && _ample) _misses = 0;
             _ample = false;
             TellGroup();

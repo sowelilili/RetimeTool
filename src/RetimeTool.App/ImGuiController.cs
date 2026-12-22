@@ -420,7 +420,11 @@ public sealed class ImGuiController : IDisposable
         FollowScale(io);
         var client = _window.ClientSize;
         var framebuffer = _window.FramebufferSize;
-        io.DisplaySize = new Vector2(client.X, client.Y) / Scale;
+
+        // A minimised window has no size. What is in it stays where it was, or a gesture that is under
+        // way, a made-up one too, would end up somewhere else.
+        if (client.X > 0 && client.Y > 0) io.DisplaySize = new Vector2(client.X, client.Y) / Scale;
+        else if (io.DisplaySize.X < 0) io.DisplaySize = Vector2.Zero;
         io.DisplayFramebufferScale = client.X > 0 && client.Y > 0
             ? new Vector2((float)framebuffer.X / client.X, (float)framebuffer.Y / client.Y) * Scale
             : new Vector2(Scale);
