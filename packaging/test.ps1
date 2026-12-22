@@ -32,9 +32,7 @@ if ($Mesa) {
 
 $env:RETIMETOOL_SKIP_WINDOW_TESTS = $null
 if ($OnGitHub) {
-    # The runner's screen is 1024x768, and Windows makes no window larger than the screen.
-    try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null }
-    catch { Write-Host "The screen's size could not be changed: $($_.Exception.Message)" }
+    Expand-Screen
 
     $folder = Join-Path ([IO.Path]::GetTempPath()) 'retimetool-window'
     New-Item -ItemType Directory $folder -Force | Out-Null

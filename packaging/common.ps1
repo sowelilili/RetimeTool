@@ -69,6 +69,13 @@ function Get-Sha256([string]$Path) { return (Get-FileHash -LiteralPath $Path -Al
 
 function Get-Megabytes([long]$Bytes) { return ($Bytes / 1MB).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + ' MB' }
 
+# The screen of GitHub's machines is 1024x768, and Windows makes no window larger than the screen.
+function Expand-Screen {
+    if (-not $OnGitHub) { return }
+    try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null }
+    catch { Write-Host "The screen's size could not be changed: $($_.Exception.Message)" }
+}
+
 # Opens the app's window for a moment and looks at what it drew. Returns nothing if that went well,
 # or the reason why this machine cannot show the window: no OpenGL 3.3, or a screen that is too
 # small. Any other failure is the app's own and is thrown.

@@ -91,6 +91,7 @@ try {
         $bare['GALLIUM_DRIVER'] = 'llvmpipe'
     }
 
+    Expand-Screen
     $reason = Test-Window $app $place $bare
     if (-not $reason) { $done.Add('the window opens') }
     elseif ($OnGitHub) { Write-Caution 'Package window not tried' $reason }
