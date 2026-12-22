@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -19,6 +19,14 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- The parts of the app that are plain arithmetic and words. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RetimeTool.App\WindowGeometry.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\UiScale.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\Panels\ButtonRow.cs" LinkBase="App" />
+    <Compile Include="..\..\src\RetimeTool.App\Panels\Labels.cs" LinkBase="App" />
   </ItemGroup>
 
   <ItemGroup>

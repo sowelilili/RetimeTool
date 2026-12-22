@@ -50,7 +50,7 @@ public sealed class YtDlpInstaller(HttpClient http, string dataFolder)
         try
         {
             string sums = await http.GetStringAsync(ReleaseUrl + "SHA2-256SUMS", cancel).ConfigureAwait(false);
-            string expected = SumOf(sums, FileName) ?? throw new MediaException("The release has no checksum for yt-dlp.exe");
+            string expected = SumOf(sums, FileName) ?? throw new MediaException("This yt-dlp release has no checksum, so it wasn't installed");
 
             string actual;
             using (var response = await http.GetAsync(ReleaseUrl + FileName, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false))
@@ -65,7 +65,7 @@ public sealed class YtDlpInstaller(HttpClient http, string dataFolder)
                 while (await from.ReadAsync(buffer, cancel).ConfigureAwait(false) is > 0 and var count)
                 {
                     done += count;
-                    if (done > LargestSensible) throw new MediaException("The download is far larger than yt-dlp should be");
+                    if (done > LargestSensible) throw new MediaException("The download was much bigger than yt-dlp should be, so it was stopped");
                     hash.AppendData(buffer, 0, count);
                     await to.WriteAsync(buffer.AsMemory(0, count), cancel).ConfigureAwait(false);
                     if (length > 0) progress?.Invoke((double)done / length.Value);
@@ -76,7 +76,7 @@ public sealed class YtDlpInstaller(HttpClient http, string dataFolder)
 
             if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
             {
-                throw new MediaException("The downloaded yt-dlp does not match its published checksum, so it was thrown away. If a new release came out just now, trying again will do.");
+                throw new MediaException("The yt-dlp download didn't match its checksum, so it was deleted. If a new version just came out, try again in a few minutes.");
             }
 
             File.Move(temporary, Installed, overwrite: true);
@@ -84,7 +84,7 @@ public sealed class YtDlpInstaller(HttpClient http, string dataFolder)
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
         {
-            throw new MediaException($"yt-dlp could not be downloaded: {ex.Message}", ex);
+            throw new MediaException($"Couldn't download yt-dlp: {ex.Message}", ex);
         }
         finally
         {

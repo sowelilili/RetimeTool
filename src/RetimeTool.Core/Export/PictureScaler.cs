@@ -83,7 +83,7 @@ public sealed unsafe class PictureScaler : IDisposable
 
         // The ranges have to be known before the context is set up: with both sizes equal it would
         // otherwise settle on copying the planes, and a full-range picture would stay one.
-        void Set(string name, long value) => FFmpegLibrary.Check(ffmpeg.av_opt_set_int(_context, name, value, 0), "Preparing to scale the pictures");
+        void Set(string name, long value) => FFmpegLibrary.Check(ffmpeg.av_opt_set_int(_context, name, value, 0), "Scaling the video");
         Set("srcw", setup.Crop.Width);
         Set("srch", setup.Crop.Height);
         Set("src_format", (long)format);
@@ -93,7 +93,7 @@ public sealed unsafe class PictureScaler : IDisposable
         Set("dst_format", (long)AVPixelFormat.AV_PIX_FMT_YUV420P);
         Set("dst_range", 0);
         Set("sws_flags", filter);
-        FFmpegLibrary.Check(ffmpeg.sws_init_context(_context, null, null), "Preparing to scale the pictures");
+        FFmpegLibrary.Check(ffmpeg.sws_init_context(_context, null, null), "Scaling the video");
         ffmpeg.sws_setColorspaceDetails(_context, Table(setup.Matrix), setup.FullRange ? 1 : 0,
             Table(ColourMatrix.Bt709), 0, 0, 1 << 16, 1 << 16);
         FreeScaled();
@@ -101,7 +101,7 @@ public sealed unsafe class PictureScaler : IDisposable
         _scaled->width = setup.Target.Width + 64;
         _scaled->height = setup.Target.Height + 2;
         _scaled->format = (int)AVPixelFormat.AV_PIX_FMT_YUV420P;
-        FFmpegLibrary.Check(ffmpeg.av_frame_get_buffer(_scaled, 0), "Making room for a picture");
+        FFmpegLibrary.Check(ffmpeg.av_frame_get_buffer(_scaled, 0), "Making room for a frame");
         _setup = setup;
     }
 

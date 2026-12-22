@@ -39,7 +39,7 @@ public static class ImportDialog
     public static void Draw(AppState state)
     {
         if (!_open) return;
-        if (!Ui.BeginModal("Import from a link", 560))
+        if (!Ui.BeginModal("Import link", 560, typing: true))
         {
             _open = false;
             return;
@@ -49,12 +49,12 @@ public static class ImportDialog
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##link", "https://www.youtube.com/watch?v=...  or  https://clips.twitch.tv/...", ref _link, 2000);
         string? refusal = VideoLink.Parse(_link, out var link);
-        if (link is null) Ui.Hint(_link.Trim().Length == 0 ? "YouTube videos and Shorts, Twitch videos, highlights and clips." : refusal!);
-        else Ui.Text(Ui.Green, (link.Site == VideoSite.YouTube ? "YouTube video" : link.Site == VideoSite.TwitchClip ? "Twitch clip" : "Twitch video") + (link.Start is { } t ? $", opening at {TimeText.Format(t, 0)}" : string.Empty));
+        if (link is null) Ui.Hint(_link.Trim().Length == 0 ? "YouTube videos and Shorts, Twitch VODs, highlights and clips" : refusal!);
+        else Ui.Text(Ui.Green, (link.Site == VideoSite.YouTube ? "YouTube video" : link.Site == VideoSite.TwitchClip ? "Twitch clip" : "Twitch VOD") + (link.Start is { } t ? $", starts at {TimeText.Format(t, 0)}" : string.Empty));
 
         ImGui.Spacing();
-        ImGui.Checkbox("Only a part of it", ref _range);
-        Ui.Tooltip("A long stream does not have to be fetched whole. Five seconds more are fetched on either side, so that the frames you cut on are whole ones.");
+        ImGui.Checkbox("Download only part", ref _range);
+        Ui.Tooltip("Saves time with long streams. Downloads 5 extra seconds on each side, so the frames you need are intact.");
         Rational? from = null, until = null;
         bool rangeOk = true;
         if (_range)
@@ -66,17 +66,18 @@ public static class ImportDialog
             ImGui.SetNextItemWidth(120);
             ImGui.InputTextWithHint("##until", "to 1:04:30", ref _until, 30);
             rangeOk = Read(_from, ref from) & Read(_until, ref until) && (from is not null || until is not null) && (until is null || until > (from ?? Rational.Zero));
-            if (!rangeOk) Ui.Hint("Times like 90, 1:30 or 1:02:03; one of them may be left empty.");
+            if (!rangeOk) Ui.Hint("Use times like 90, 1:30 or 1:02:03. You can leave one empty.");
         }
 
         var lanes = Enumerable.Range(0, Core.Model.Lane.Count)
-            .Select(i => (i, $"Place {i + 1}" + (state.Lanes[i].IsUsed ? $" ({Core.Export.RenderPlan.Name(state.Session[i], i)})" : string.Empty))).ToList();
-        Ui.Row("Into", 170, 240);
+            .OrderBy(state.NumberOf)
+            .Select(i => (i, $"Panel {state.NumberOf(i)}" + (state.Lanes[i].IsUsed ? $" ({Core.Export.RenderPlan.Name(state.Session[i], i)})" : string.Empty))).ToList();
+        Ui.Row("Add to", 170, 240);
         Ui.Combo("lane", ref _lane, lanes);
         bool filled = !state.Session[_lane].IsEmpty;
         if (filled)
         {
-            ImGui.SameLine();
+            ImGui.SetCursorPosX(170);
             if (ImGui.RadioButton("Append", _append)) _append = true;
             ImGui.SameLine();
             if (ImGui.RadioButton("Replace", !_append)) _append = false;
@@ -85,18 +86,16 @@ public static class ImportDialog
         ImGui.Spacing();
         string? ytDlp = state.FindYtDlp();
         if (ytDlp is null) DrawInstall(state);
-        else Ui.Hint($"Saved to {state.Settings.Downloads}");
+        else Ui.Hint($"Downloads to {state.Settings.Downloads}");
 
         ImGui.Spacing();
-        ImGui.BeginDisabled(link is null || !rangeOk || ytDlp is null);
-        if (Ui.MainButton("Import", new(110, 0)))
+        if (Ui.MainButton("Import", new(110, 0), link is not null && rangeOk && ytDlp is not null))
         {
             state.StartImport(_lane, new DownloadRequest(link!, from, until), _append && filled);
             state.Focus = _lane;
             _open = false;
         }
 
-        ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Cancel", new(110, 0))) _open = false;
         if (!_open) ImGui.CloseCurrentPopup();
@@ -112,22 +111,22 @@ public static class ImportDialog
             return;
         }
 
-        Ui.Warning("yt-dlp, the program that fetches videos, was not found.");
+        Ui.Warning("Importing links needs yt-dlp, which wasn't found.");
         if (!_confirmInstall)
         {
             if (ImGui.Button("Download yt-dlp...")) _confirmInstall = true;
             return;
         }
 
-        Ui.Hint($"This downloads yt-dlp.exe (about 20 MB) from {YtDlpInstaller.ReleaseUrl} into {state.DataFolder}, and keeps it only if it matches the checksum published with it.");
-        if (Ui.MainButton("Download it"))
+        Ui.Hint($"Downloads yt-dlp.exe (about 20 MB) from {YtDlpInstaller.ReleaseUrl} to {state.DataFolder} and checks it against the published checksum.");
+        if (Ui.MainButton("Download"))
         {
             _confirmInstall = false;
             state.InstallYtDlp();
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Not now")) _confirmInstall = false;
+        if (ImGui.Button("Cancel")) _confirmInstall = false;
     }
 
     private static bool Read(string text, ref Rational? value)

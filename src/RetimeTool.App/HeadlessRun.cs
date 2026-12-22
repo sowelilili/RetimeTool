@@ -10,6 +10,7 @@ public sealed class HeadlessRun
     private bool _placed;
     private bool _shown;
     private bool _always = true;
+    private int _calm;
 
     public double ExitAfter { get; init; }
 
@@ -19,10 +20,13 @@ public sealed class HeadlessRun
 
     public (int Width, int Height)? Size { get; init; }
 
+    /// <summary>The display scaling to draw as if there were, whatever the display has.</summary>
+    public float Scale { get; init; } = 1;
+
     /// <summary>Seconds into each file to put the playheads at, or into the comparison.</summary>
     public Rational? At { get; init; }
 
-    /// <summary>What to open once the videos are: comparison, export, import, settings, crop or drop.</summary>
+    /// <summary>What to open once the videos are: comparison, export, import, settings, shortcuts, crop or drop.</summary>
     public string? Show { get; init; }
 
     public InputScript? Script { get; init; }
@@ -43,15 +47,22 @@ public sealed class HeadlessRun
     /// <summary>What the comparison had shown when it was last looked at.</summary>
     public string Comparison { get; private set; } = "none";
 
-    /// <summary>How much longer than asked a run may last to finish what it is doing.</summary>
-    private const double Grace = 45;
+    /// <summary>Whole frames that have to be drawn with nothing left to do: a layout takes two to come to rest.</summary>
+    private const int CalmFrames = 3;
+
+    /// <summary>How much longer than asked a run may last to finish what it is doing, before it is given up as stuck.</summary>
+    private const double Grace = 120;
 
     /// <summary>
     /// True when the time is up and nothing is left half done: how fast the machine is must not
     /// decide what a run comes to.
     /// </summary>
-    public bool IsOver(AppState state, double elapsed) =>
-        elapsed >= ExitAfter + Grace || (elapsed >= ExitAfter && _shown && Script is not { IsDone: false } && state.IsSettled);
+    /// <exception cref="TimeoutException">When it never comes to that.</exception>
+    public bool IsOver(double elapsed)
+    {
+        if (elapsed >= ExitAfter + Grace) throw new TimeoutException("The window never came to rest");
+        return elapsed >= ExitAfter && _shown && Script is not { IsDone: false } && _calm >= CalmFrames;
+    }
 
     public void Tick(AppState state, double elapsed)
     {
@@ -61,7 +72,14 @@ public sealed class HeadlessRun
                          + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"exact {playing.IsReady}, picture {ComparisonPanel.Picture.At.X:0.#} {ComparisonPanel.Picture.At.Y:0.#} {ComparisonPanel.Picture.Size.X:0.#} {ComparisonPanel.Picture.Size.Y:0.#}");
         }
 
-        if (Script is not null) Script.MayGoOn = state.IsSettled;
+        // Counted in frames, never in seconds: those of a slow machine are few.
+        _calm = state.IsSettled ? _calm + 1 : 0;
+        if (Script is not null)
+        {
+            if (Script.IsActing) _calm = 0;
+            Script.MayGoOn = _calm >= CalmFrames;
+        }
+
         if (!IsHeadless || state.Library.IsBusy || state.Lanes.Any(l => l.Opening.Count > 0)) return;
         if (!_placed)
         {
@@ -76,8 +94,9 @@ public sealed class HeadlessRun
             return;
         }
 
-        if (_shown || elapsed < ExitAfter * 0.3 || !state.IsSettled) return;
+        if (_shown || elapsed < ExitAfter * 0.3 || _calm < CalmFrames) return;
         _shown = true;
+        _calm = 0;
         if (Script is not null) Script.Started = true;
         switch (Show)
         {
@@ -97,6 +116,9 @@ public sealed class HeadlessRun
                 break;
             case "settings":
                 SettingsDialog.Open(state);
+                break;
+            case "shortcuts":
+                ShortcutsDialog.Open();
                 break;
             case "crop":
                 state.Lanes[0].Cropping = true;

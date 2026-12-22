@@ -36,7 +36,7 @@ public sealed record DownloadRequest(VideoLink Link, Rational? From = null, Rati
     }
 
     internal static string Seconds(Rational value) =>
-        (TimeText.Milliseconds(value) / 1000m).ToString("0.###", CultureInfo.InvariantCulture);
+        (TimeText.Units(value, TimeText.FullDecimals) / 1000m).ToString("0.###", CultureInfo.InvariantCulture);
 }
 
 public sealed record DownloadProgress(string Stage, double? Fraction, double? BytesPerSecond, double? SecondsLeft);
@@ -89,7 +89,7 @@ public sealed class Downloader(string ytDlp, string? ffmpeg, string folder)
     {
         string[] fields = line.Trim().Split('|');
         if (fields.Length < 7 || fields[0] != Mark) return null;
-        if (fields[1] == "joining") return new DownloadProgress("Joining picture and sound", null, null, null);
+        if (fields[1] == "joining") return new DownloadProgress("Merging video and audio", null, null, null);
 
         double? total = Number(fields[3]) ?? Number(fields[4]);
         double? done = Number(fields[2]);
@@ -122,10 +122,10 @@ public sealed class Downloader(string ytDlp, string? ffmpeg, string folder)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new MediaException($"The download folder could not be made: {ex.Message}", ex);
+            throw new MediaException($"Couldn't create the download folder: {ex.Message}", ex);
         }
 
-        progress?.Invoke(new DownloadProgress("Asking for the video", null, null, null));
+        progress?.Invoke(new DownloadProgress("Getting video info", null, null, null));
         string? file = null;
         bool finished = false;
         try
@@ -143,7 +143,7 @@ public sealed class Downloader(string ytDlp, string? ffmpeg, string folder)
             cancel.ThrowIfCancellationRequested();
             if (code != 0) throw new MediaException(Explain(process.Errors));
             file = file is not null && File.Exists(file) ? file : Cached(request);
-            if (file is null) throw new MediaException("yt-dlp finished without a file");
+            if (file is null) throw new MediaException("yt-dlp finished but didn't save a file");
             finished = true;
             return file;
         }

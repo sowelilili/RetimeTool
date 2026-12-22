@@ -1,5 +1,6 @@
 using System.Numerics;
 using ImGuiNET;
+using RetimeTool.Core.Playback;
 using RetimeTool.Core.Timing;
 
 namespace RetimeTool.App.Panels;
@@ -70,6 +71,7 @@ public static class TimelineBar
             }
         }
 
+        Vector2[]? flag = null;
         if (view.Selection is { } range)
         {
             float x0 = X(timeline.SecondsAt(range.From)), x1 = X(timeline.SecondsAt(range.Until));
@@ -82,9 +84,18 @@ public static class TimelineBar
             draw.AddLine(new Vector2(x, top), new Vector2(x, bottom), Ui.Pack(0xB01818), 2);
         }
 
+        // A flag in the ruler, since the playhead stands on the mark that was just set and hides it.
+        if ((view.MarkFrom ?? view.Selection?.From) is { } marked)
+        {
+            float x = X(timeline.SecondsAt(marked));
+            flag = [new Vector2(x, top - 8), new Vector2(x + 7, top - 4), new Vector2(x, top)];
+        }
+
         float at = X(timeline.SecondsAt(view.Place));
         draw.AddLine(new Vector2(at, origin.Y), new Vector2(at, bottom), Ui.Pack(0x14161C), 2);
         draw.AddTriangleFilled(new Vector2(at - 6, origin.Y), new Vector2(at + 6, origin.Y), new Vector2(at, origin.Y + 8), Ui.Pack(0x14161C));
+
+        if (flag is not null) draw.AddTriangleFilled(flag[0], flag[1], flag[2], Ui.Pack(0xB01818));
 
         // A bar along the bottom says how much of the whole is in view.
         if (view.ViewSpan < timeline.Seconds * 0.999)
@@ -139,9 +150,13 @@ public static class TimelineBar
         {
             var (piece, frame) = timeline.Locate(under);
             string where = under >= timeline.End ? "end of video" : $"frame {frame}";
-            Ui.SetTooltip($"{TimeText.Format(piece.Source.TimeOf(frame))}  ·  {where}{(timeline.IsKept(under) || under >= timeline.End ? string.Empty : "  ·  cut")}");
+            Ui.SetTooltip($"{TimeText.Format(piece.Source.TimeOf(frame))}  ·  {where}{Aside(timeline, under)}");
         }
     }
+
+    /// <summary>What the tooltip adds about a frame that is not counted. The end frame and the end of the video speak for themselves.</summary>
+    private static string Aside(LaneTimeline timeline, int place) =>
+        place < timeline.End && Labels.Uncounted(timeline.StateAt(place)) is { } words ? "  ·  " + words.ToLowerInvariant() : string.Empty;
 
     private static void Menu(AppState state, LaneView view)
     {
@@ -151,26 +166,26 @@ public static class TimelineBar
             if (ImGui.MenuItem("Set start here")) view.SetStart(_menuPlace);
             if (ImGui.MenuItem("Set end here")) view.SetEnd(_menuPlace);
             bool cut = _menuPlace < timeline.End && !timeline.IsKept(_menuPlace);
-            if (ImGui.MenuItem("Put this cut back", string.Empty, false, cut)) view.Restore(_menuPlace);
+            if (ImGui.MenuItem(Labels.Restore(timeline.StateAt(_menuPlace)), string.Empty, false, cut)) view.Restore(_menuPlace);
             if (cut)
             {
-                if (ImGui.MenuItem("Open this cut in a new panel", string.Empty, false, state.NoPanel is null)) state.SendSection(view, _menuPlace);
-                Ui.Tooltip(state.NoPanel ?? "Shows the cut-out section as a video of its own; this one stays as it is");
+                if (ImGui.MenuItem("Open this section in a new panel", string.Empty, false, state.NoPanel is null)) state.SendSection(view, _menuPlace);
+                Ui.Tooltip(state.NoPanel ?? "This video doesn't change");
             }
 
             ImGui.Separator();
-            if (ImGui.MenuItem("Cut the marked range", "X", false, view.Selection is not null)) view.CutSelection();
+            if (ImGui.MenuItem("Cut selection", "X", false, view.Selection is not null)) view.CutSelection();
             LanePanel.SendItems(state, view);
-            if (ImGui.MenuItem("Clear the mark", string.Empty, false, view.Selection is not null || view.MarkFrom is not null)) view.ClearSelection();
+            if (ImGui.MenuItem("Clear selection", "Esc", false, view.Selection is not null || view.MarkFrom is not null)) view.ClearSelection();
             ImGui.Separator();
-            if (ImGui.MenuItem("Show all of it")) view.ShowAll();
+            if (ImGui.MenuItem("Zoom out fully")) view.ShowAll();
             if (timeline.Pieces.Count > 1)
             {
                 ImGui.Separator();
                 int part = timeline.Locate(_menuPlace).Piece.Part;
-                if (ImGui.MenuItem("Move this video earlier", string.Empty, false, part > 0)) state.Session.Apply(view.Index, Core.Model.LaneEdits.MovePart(view.Lane, part, -1));
-                if (ImGui.MenuItem("Move this video later", string.Empty, false, part < timeline.Pieces.Count - 1)) state.Session.Apply(view.Index, Core.Model.LaneEdits.MovePart(view.Lane, part, 1));
-                if (ImGui.MenuItem("Take this video out")) state.Session.Apply(view.Index, Core.Model.LaneEdits.RemovePart(view.Lane, part));
+                if (ImGui.MenuItem("Move this file earlier", string.Empty, false, part > 0)) state.Session.Apply(view.Index, Core.Model.LaneEdits.MovePart(view.Lane, part, -1));
+                if (ImGui.MenuItem("Move this file later", string.Empty, false, part < timeline.Pieces.Count - 1)) state.Session.Apply(view.Index, Core.Model.LaneEdits.MovePart(view.Lane, part, 1));
+                if (ImGui.MenuItem("Remove this file")) state.Session.Apply(view.Index, Core.Model.LaneEdits.RemovePart(view.Lane, part));
             }
         }
 
@@ -189,7 +204,9 @@ public static class TimelineBar
             float left = x(at);
             draw.AddLine(new Vector2(left, origin.Y + 9), new Vector2(left, origin.Y + RulerHeight), Ui.Pack(0x8A8F9C));
             var time = new Rational((long)Math.Round(at * 1000), 1000);
-            draw.AddText(ImGui.GetFont(), 12, new Vector2(left + 3, origin.Y), Ui.Pack(0x5A5F6C), TimeText.Format(time, step < 0.1 ? 3 : step < 1 ? 2 : 0));
+            string text = TimeText.Format(time, step < 0.1 ? 3 : step < 1 ? 2 : 0);
+            if (left + 3 + ImGui.CalcTextSize(text).X * 12 / ImGui.GetFontSize() > origin.X + size.X) continue;
+            draw.AddText(ImGui.GetFont(), 12, new Vector2(left + 3, origin.Y), Ui.Pack(0x5A5F6C), text);
         }
     }
 }

@@ -46,9 +46,6 @@ public sealed record ExportSettings
 
     public TextSize TimerSize { get; init; } = TextSize.Medium;
 
-    /// <summary>2 or 3, for the running timer. A final time always has 3.</summary>
-    public int TimerDecimals { get; init; } = 2;
-
     public bool Labels { get; init; } = true;
 
     public Corner LabelCorner { get; init; } = Corner.TopLeft;

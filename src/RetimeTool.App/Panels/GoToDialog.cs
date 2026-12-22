@@ -21,7 +21,7 @@ public static class GoToDialog
     public static void Draw(AppState state)
     {
         if (_lane is not { } lane) return;
-        if (!Ui.BeginModal("Go to", 330))
+        if (!Ui.BeginModal("Go to", 330, typing: true))
         {
             _lane = null;
             return;
@@ -43,14 +43,12 @@ public static class GoToDialog
             else if (!_frame && TimeText.TryParse(_text, out var time)) to = piece.FirstFrame + (time >= piece.Source.Duration ? piece.Source.FrameCount : piece.Source.FrameAtTime(time));
         }
 
-        ImGui.BeginDisabled(to is null);
-        if ((Ui.MainButton("Go", new(90, 0)) || entered) && to is { } place)
+        if ((Ui.MainButton("Go", new(90, 0), to is not null) || entered) && to is { } place)
         {
             view.Go(place);
             _lane = null;
         }
 
-        ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Cancel", new(90, 0))) _lane = null;
         if (_lane is null) ImGui.CloseCurrentPopup();

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RetimeTool.Core.Timing;
 
 namespace RetimeTool.Core;
 
@@ -18,6 +19,15 @@ public sealed class AppSettings
 
     /// <summary>Decode previews and exports on the graphics card where it can.</summary>
     public bool HardwareDecoding { get; set; } = true;
+
+    /// <summary>How many decimals times have on the panels, in the comparison and in exports: 1, 2 or 3.</summary>
+    public int Decimals
+    {
+        get => _decimals;
+        set => _decimals = Math.Clamp(value, TimeText.FewestDecimals, TimeText.FullDecimals);
+    }
+
+    private int _decimals = TimeText.UsualDecimals;
 
     public string LastVideoFolder { get; set; } = string.Empty;
 

@@ -2,8 +2,9 @@ namespace RetimeTool.App;
 
 /// <summary>
 /// The main window's size and place: the size the layout is drawn for, and the rules that bring a
-/// size and a position saved on some other desktop back onto this one. All arithmetic over plain
-/// rectangles; nothing in here asks GLFW anything.
+/// size and a position saved on some other desktop back onto this one. The usual and the smallest
+/// size are in points and grow with the display's scaling; everything else is in pixels. All
+/// arithmetic over plain rectangles; nothing in here asks GLFW anything.
 /// </summary>
 public static class WindowGeometry
 {
@@ -17,7 +18,7 @@ public static class WindowGeometry
     public const int MinimumHeight = 600;
 
     /// <summary>One monitor's usable area, in the screen coordinates a window's position is in.</summary>
-    public readonly record struct Area(int X, int Y, int Width, int Height)
+    public readonly record struct Area(int X, int Y, int Width, int Height, float Scale = 1)
     {
         public int Right => X + Width;
 
@@ -45,7 +46,12 @@ public static class WindowGeometry
 
     /// <summary>Never too small to work in, never bigger than the monitor it is opening on.</summary>
     public static (int Width, int Height) Size(int? width, int? height, Area monitor) =>
-        (Fit(width, DefaultWidth, MinimumWidth, monitor.Width), Fit(height, DefaultHeight, MinimumHeight, monitor.Height));
+        (Fit(width, UiScale.Pixels(DefaultWidth, monitor.Scale), UiScale.Pixels(MinimumWidth, monitor.Scale), monitor.Width),
+            Fit(height, UiScale.Pixels(DefaultHeight, monitor.Scale), UiScale.Pixels(MinimumHeight, monitor.Scale), monitor.Height));
+
+    /// <summary>The smallest window on a monitor, which is never more than the monitor has.</summary>
+    public static (int Width, int Height) Minimum(Area monitor) =>
+        (Math.Min(UiScale.Pixels(MinimumWidth, monitor.Scale), monitor.Width), Math.Min(UiScale.Pixels(MinimumHeight, monitor.Scale), monitor.Height));
 
     /// <summary>
     /// Where to open, or null for "wherever the platform likes". A saved corner on a monitor that has
@@ -67,7 +73,8 @@ public static class WindowGeometry
         return null;
     }
 
-    private static Area HomeMonitor(int? x, int? y, IReadOnlyList<Area> monitors)
+    /// <summary>The monitor a saved corner is on, or the first.</summary>
+    public static Area HomeMonitor(int? x, int? y, IReadOnlyList<Area> monitors)
     {
         if (monitors.Count == 0) return Fallback;
 
@@ -85,6 +92,6 @@ public static class WindowGeometry
     private static int Fit(int? saved, int usual, int floor, int available)
     {
         int wanted = saved is { } value && value > 0 ? value : usual;
-        return Math.Max(floor, Math.Min(wanted, available));
+        return Math.Max(Math.Min(floor, available), Math.Min(wanted, available));
     }
 }

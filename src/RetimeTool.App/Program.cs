@@ -16,6 +16,7 @@ double exitAfter = 0;
 string? dataDir = null, screenshot = null, export = null, show = null;
 var open = new List<string>();
 (int, int)? size = null;
+float scale = 1;
 Rational? at = null;
 bool overwrite = false;
 InputScript? script = null;
@@ -52,6 +53,10 @@ for (int i = 0; i < args.Length; i++)
             string[] sides = args[++i].Split('x');
             if (sides.Length == 2 && int.TryParse(sides[0], out int w) && int.TryParse(sides[1], out int h)) size = (w, h);
             break;
+        case "--scale" when i + 1 < args.Length:
+            // Not in the help: display scaling made up for tests and screenshots, as 1.5 for 150%.
+            if (!float.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out scale)) scale = 1;
+            break;
         case "--do" when i + 1 < args.Length:
             try
             {
@@ -65,15 +70,15 @@ for (int i = 0; i < args.Length; i++)
 
             break;
         case "--help" or "-h":
-            Console.WriteLine("Retime Tool: retimes speedruns to the frame and compares up to four of them");
+            Console.WriteLine($"{AppVersion.Name}: retime speedruns to the frame and compare up to four");
             Console.WriteLine("  <files>                 videos to load, or one .retime project");
             Console.WriteLine("  --open <files>          the same");
             Console.WriteLine("  --data-dir <path>       keep settings and the session there (default %APPDATA%\\RetimeTool)");
             Console.WriteLine("  --export <out.mp4>      export without opening the window, print a summary and exit");
             Console.WriteLine("  --overwrite             let --export replace an existing file");
-            Console.WriteLine("  --exit-after <seconds>  close after this long and print a summary; no sound");
+            Console.WriteLine("  --exit-after <seconds>  close after this long and print a summary, without audio");
             Console.WriteLine("  --screenshot <file.png> with --exit-after, save the last frame");
-            Console.WriteLine("  --show <what>           with --exit-after, open: comparison, play, export, import, settings, crop, drop");
+            Console.WriteLine("  --show <what>           with --exit-after, open: comparison, play, export, import, settings, shortcuts, crop, drop");
             Console.WriteLine("  --at <time>             with --exit-after, put the playheads or the comparison there");
             Console.WriteLine("  --do <actions>          with --exit-after, made-up input: \"key ctrl+Z; click 300 200; wheel 300 200 -1 shift\"");
             Console.WriteLine("  --size <w>x<h>          with --exit-after, the window's size");
@@ -81,7 +86,7 @@ for (int i = 0; i < args.Length; i++)
         default:
             if (args[i].StartsWith("--", StringComparison.Ordinal))
             {
-                Console.Error.WriteLine($"Unknown option, or one without its value: {args[i]}; --help lists them");
+                Console.Error.WriteLine($"Unknown option or missing value: {args[i]}. See --help.");
                 return 2;
             }
 
@@ -101,7 +106,7 @@ var state = new AppState(settings, AppPaths.Root) { Silent = exitAfter > 0 };
 if (open.Count > 0) state.Drop(open.Select(Path.GetFullPath).ToList(), null);
 else state.RestoreSession();
 
-var headless = new HeadlessRun { ExitAfter = exitAfter, Screenshot = screenshot, Show = show, At = at, Size = size, Script = script };
+var headless = new HeadlessRun { ExitAfter = exitAfter, Screenshot = screenshot, Show = show, At = at, Size = size, Scale = scale, Script = script };
 using var window = new AppWindow(state, headless);
 window.Run();
 if (window.Failure is { } failure) Console.Error.WriteLine($"Retime Tool exited on {failure.GetType().Name}: {failure.Message}");
@@ -114,7 +119,7 @@ static string Summary(AppState state)
     var lanes = state.Lanes.Where(l => !l.Lane.IsEmpty).Select(l =>
         $"[{l.Index + 1} \"{l.Lane.Label}\" time={(l.Timing is { } t ? TimeText.Format(t.Duration) : "?")} frames={l.Timing?.Frames} "
         + $"place={l.Place} exact={l.WasExact} pieces={l.Timing?.Segments.Count} crop={(l.Timeline?.Locate(l.Place).Piece.Source is { } c && new CropEdit(c.Width, c.Height).Pixels(l.Lane.Crop) is var (x0, y0, x1, y1) ? $"{x0},{y0},{x1},{y1}" : "?")} "
-        + $"cropping={l.Cropping} view={Three(l.ViewStart)}+{Three(l.ViewSpan)} marked={(l.Selection is { } s ? $"{s.From}-{s.Until}" : "none")} muted={l.Lane.Muted}]");
+        + $"cropping={l.Cropping} view={Three(l.ViewStart)}+{Three(l.ViewSpan)} marked={(l.Selection is { } s ? $"{s.From}-{s.Until}" : "none")} buttons={l.Buttons} room={l.ButtonRoom:0} muted={l.Lane.Muted}]");
     return $"summary: data=\"{state.DataFolder}\" lanes={state.Lanes.Count(l => !l.Lane.IsEmpty)} {string.Join(" ", lanes)} focus={state.Focus + 1} "
            + $"notices=[{string.Join(" | ", state.Notices.Select(n => n.Text))}]";
 }
@@ -152,13 +157,13 @@ static int ExportOnly(List<string> open, string path, bool overwrite, AppSetting
             {
                 var part = project.Lanes[lane].Parts[p];
                 var source = Source(part.Path);
-                if (source.Adopt(part) is not { } fitting) throw new MediaException($"The cuts do not fit {source.Name}");
+                if (source.Adopt(part) is not { } fitting) throw new MediaException($"The cuts don't fit {source.Name}");
                 project = project.WithLane(lane, LaneEdits.WithPart(project.Lanes[lane], p, fitting));
             }
         }
 
-        string ffmpeg = Encoders.FindFfmpeg(settings.FfmpegPath) ?? throw new MediaException("ffmpeg was not found");
-        var plan = RenderPlan.Create(project, sources.GetValueOrDefault);
+        string ffmpeg = Encoders.FindFfmpeg(settings.FfmpegPath) ?? throw new MediaException("ffmpeg.exe not found");
+        var plan = RenderPlan.Create(project, sources.GetValueOrDefault, settings.Decimals);
         using var cancel = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {

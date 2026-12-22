@@ -32,7 +32,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         return (process.ExitCode, output.Result + errors.Result);
     }
 
-    [Fact]
+    [WindowFact]
     public void The_window_opens_loads_edits_and_closes()
     {
         string shot = Path.Combine(_folder, "shot.png");
@@ -52,7 +52,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// In a window of 1280x806 with one video the crop view shows the 320x180 picture at 3.0x, from
     /// (97, 88) on: a corner is at (97 + 3x, 88 + 3y).
     /// </summary>
-    [Theory]
+    [WindowTheory]
     [InlineData("drag 1057 628 757 388", "0,0,220,100")] // a corner, both edges
     [InlineData("drag 1057 358 577 358", "0,0,160,180")] // a side, one edge
     [InlineData("drag 97 358 1101 358", "304,0,320,180")] // past the other side: the smallest box, not a flipped one
@@ -71,7 +71,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         Assert.Contains("place=0 ", output);
     }
 
-    [Fact]
+    [WindowFact]
     public void Seeking_and_cropping_are_separate_gestures()
     {
         var (code, output) = Run("--exit-after", "2", "--size", "1280x806", "--show", "crop",
@@ -97,7 +97,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// <summary>The first whole pixel of a frame; there are a few more frames than pixels.</summary>
     private static string X(int frame) => ((int)Math.Ceiling(17 + frame * 1120 / 1300.0)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    [Fact]
+    [WindowFact]
     public void A_marked_range_moves_to_a_new_panel_and_back()
     {
         string mark = $"drag {X(200)} 700 {X(500)} 700 shift; key shift+X";
@@ -119,10 +119,10 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
     /// into the window: patch by patch as bright as the frame the export draws. Its neighbours, with
     /// another number in their blocks and another time, are not.
     /// </summary>
-    [Fact]
+    [WindowFact]
     public void The_screen_shows_the_exports_frame()
     {
-        var project = Grid.Project(Grid.Settings with { TimerDecimals = 3, TimerSize = TextSize.Large },
+        var project = Grid.Project(Grid.Settings with { TimerSize = TextSize.Large },
             Grid.Lane("left", new Grid.Cut(media.H264At60, 100, 300)) with { Crop = new CropBox(0, 0.1, 0.8, 1) }, Grid.Lane("right", new Grid.Cut(media.Hevc, 240, 280)));
         string file = Path.Combine(_folder, "screen.retime"), shot = Path.Combine(_folder, "screen.png"), raw = Path.Combine(_folder, "screen.gray");
         ProjectFile.Save(project, file);
@@ -174,7 +174,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         return (double)sum / ((right - left) * (bottom - top));
     }
 
-    [Fact]
+    [WindowFact]
     public void What_cannot_be_moved_is_refused_with_a_reason()
     {
         var (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", $"drag {X(50)} 700 {X(800)} 700 shift; key shift+X", "--open", Project());
@@ -185,10 +185,10 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         (code, output) = Run("--exit-after", "1", "--size", "1280x800", "--do", "drag 200 320 300 320 shift; key shift+X", "--open", Project(4));
         Assert.True(code == 0, output);
         Assert.Contains("[1 \"Bob\" time=8.333 ", output);
-        Assert.Contains("remove one to make room", output);
+        Assert.Contains("All four panels are in use", output);
     }
 
-    [Fact]
+    [WindowFact]
     public void The_last_session_comes_back_and_a_missing_file_is_only_missing()
     {
         var gone = Grid.Open(media.H264At30.Path).NewPart() with { Path = Path.Combine(_folder, "gone.mp4") };
@@ -212,7 +212,7 @@ public sealed class HeadlessTests(SharedMedia shared) : IClassFixture<SharedMedi
         ProjectFile.Save(project, file);
         var (code, output) = Run("--open", file, "--export", target);
         Assert.True(code == 0, output);
-        Assert.Contains("one: 1.000", output);
+        Assert.Contains("one: 1.00 ", output);
         Assert.Contains("frames=120 ", output);
         Assert.Equal(120, MediaProbe.Open(target).FrameCount);
 

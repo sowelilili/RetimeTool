@@ -257,7 +257,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         {
             if ((AVPixelFormat)_decoded->format == AVPixelFormat.AV_PIX_FMT_D3D11)
             {
-                FFmpegLibrary.Check(ffmpeg.av_hwframe_transfer_data(frame, _decoded, 0), "Reading a frame back from the graphics card");
+                FFmpegLibrary.Check(ffmpeg.av_hwframe_transfer_data(frame, _decoded, 0), "Copying a frame from the GPU");
                 frame->color_range = _decoded->color_range;
             }
             else
@@ -287,7 +287,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         const AVPixelFormat wanted = AVPixelFormat.AV_PIX_FMT_YUV420P;
         _convert = ffmpeg.sws_getCachedContext(_convert, from->width, from->height, (AVPixelFormat)from->format,
             from->width, from->height, wanted, ffmpeg.SWS_BILINEAR, null, null, null);
-        if (_convert is null) throw new MediaException($"{_source.Name}: a kind of picture this app cannot convert");
+        if (_convert is null) throw new MediaException($"{_source.Name} uses a pixel format this app doesn't support");
 
         AVFrame* to = ffmpeg.av_frame_alloc();
         to->width = from->width;
@@ -361,7 +361,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         if (decoder is null)
         {
             ffmpeg.av_buffer_unref(&device);
-            throw new MediaException($"{_source.Name}: no decoder for {_source.Codec}");
+            throw new MediaException($"Can't decode {_source.Name} ({_source.Codec})");
         }
 
         _codec = ffmpeg.avcodec_alloc_context3(decoder);

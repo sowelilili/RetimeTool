@@ -52,6 +52,21 @@ public sealed class PlaybackTests(SharedMedia shared) : IClassFixture<SharedMedi
     }
 
     [Fact]
+    public void Only_what_lies_between_counted_parts_is_a_cut()
+    {
+        var (timeline, _) = Make();
+        foreach (var (place, state) in new[]
+                 {
+                     (0, FrameState.BeforeStart), (59, FrameState.BeforeStart), (60, FrameState.Kept), (119, FrameState.Kept), (120, FrameState.Cut), (179, FrameState.Cut),
+                     (180, FrameState.Kept), (240, FrameState.Cut), (629, FrameState.Cut), (630, FrameState.Kept), (660, FrameState.AfterEnd), (899, FrameState.AfterEnd),
+                 })
+        {
+            Assert.Equal((place, state), (place, timeline.StateAt(place)));
+            Assert.Equal(state == FrameState.Kept, timeline.IsKept(place));
+        }
+    }
+
+    [Fact]
     public void Playing_goes_over_the_cuts_as_the_export_does()
     {
         var (timeline, _) = Make();

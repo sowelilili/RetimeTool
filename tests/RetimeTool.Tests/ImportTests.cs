@@ -82,7 +82,7 @@ public sealed class ImportTests : IDisposable
         Assert.Equal(new DownloadProgress("Downloading", 0.25, 2048.5, 3), Downloader.ParseProgress("RTOOL|downloading|250|NA|1000.0|2048.5|3"));
         Assert.Equal(new DownloadProgress("Downloading", null, null, null), Downloader.ParseProgress("RTOOL|downloading|250|NA|NA|NA|NA"));
         Assert.Equal(1, Downloader.ParseProgress("RTOOL|finished|1000|1000|NA|NA|NA")!.Fraction);
-        Assert.Equal("Joining picture and sound", Downloader.ParseProgress("RTOOL|joining|||||")!.Stage);
+        Assert.Equal("Merging video and audio", Downloader.ParseProgress("RTOOL|joining|||||")!.Stage);
         Assert.Null(Downloader.ParseProgress("[download]  12.0% of 3MiB"));
         Assert.Null(Downloader.ParseProgress("RTOOL"));
     }

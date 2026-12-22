@@ -26,6 +26,9 @@ public sealed class InputScript
     /// <summary>Set once the files are open and the script may begin.</summary>
     public bool Started { get; set; }
 
+    /// <summary>In the middle of an action, or just at its end.</summary>
+    public bool IsActing { get; private set; }
+
     /// <summary>What the last action set off is over.</summary>
     public bool MayGoOn { get; set; }
 
@@ -33,6 +36,7 @@ public sealed class InputScript
     public static InputScript Parse(string text)
     {
         var script = new InputScript();
+        script._frames.Enqueue(null);
         foreach (string action in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] words = action.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -58,7 +62,6 @@ public sealed class InputScript
                 throw new FormatException($"--do does not know \"{action}\"", ex);
             }
 
-            script.Wait(2);
             script._frames.Enqueue(null);
         }
 
@@ -68,8 +71,10 @@ public sealed class InputScript
     /// <summary>Feeds one frame's worth of input.</summary>
     public void Play(ImGuiIOPtr io)
     {
+        IsActing = false;
         if (!Started || !_frames.TryPeek(out var frame) || (frame is null && !MayGoOn)) return;
         _frames.Dequeue();
+        IsActing = frame is not null;
         frame?.Invoke(io);
     }
 

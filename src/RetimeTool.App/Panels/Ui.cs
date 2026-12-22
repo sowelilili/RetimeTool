@@ -24,6 +24,9 @@ public static class Ui
 
     public static Vector4 Neutral => new(0.10f, 0.10f, 0.13f, 1f);
 
+    /// <summary>Behind a button whose thing is on, with ordinary dark text on it.</summary>
+    public static Vector4 On => new(0.62f, 0.73f, 0.90f, 1f);
+
     public static Vector4 Accent => new(0.18f, 0.40f, 0.72f, 1f);
 
     /// <summary>0xRRGGBB as ImGui's packed colour.</summary>
@@ -37,6 +40,8 @@ public static class Ui
         Text(Accent, text);
         ImGui.Separator();
     }
+
+    public static void Plain(string text) => Wrapped(Neutral, text);
 
     public static void Hint(string text) => Wrapped(Grey, text);
 
@@ -99,7 +104,7 @@ public static class Ui
     /// </summary>
     public static bool IconButton(string id, string icon, string word, string tooltip, bool enabled = true, bool on = false)
     {
-        if (on) ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.62f, 0.73f, 0.90f, 1f));
+        if (on) ImGui.PushStyleColor(ImGuiCol.Button, On);
         ImGui.BeginDisabled(!enabled);
         bool pressed = ImGuiController.HasIcons
             ? ImGui.Button($"{icon}##{id}", new Vector2(IconWidth, 0))
@@ -112,9 +117,20 @@ public static class Ui
 
     public const float IconWidth = 29f;
 
-    /// <summary>A button that stands for the main thing to do.</summary>
-    public static bool MainButton(string label, Vector2 size = default)
+    /// <summary>
+    /// A button that stands for the main thing to do. Switched off it is as grey as any other:
+    /// pale letters on a pale blue could not be read.
+    /// </summary>
+    public static bool MainButton(string label, Vector2 size = default, bool enabled = true)
     {
+        if (!enabled)
+        {
+            ImGui.BeginDisabled();
+            ImGui.Button(label, size);
+            ImGui.EndDisabled();
+            return false;
+        }
+
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.20f, 0.44f, 0.78f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.52f, 0.88f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.16f, 0.37f, 0.68f, 1f));
@@ -124,15 +140,24 @@ public static class Ui
         return pressed;
     }
 
-    /// <summary>Opens a modal in the middle of the window. True while it is open; the caller ends it with EndPopup.</summary>
-    public static bool BeginModal(string title, float width)
+    /// <summary>
+    /// Opens a modal in the middle of the window. True while it is open; the caller ends it with
+    /// EndPopup. Esc closes it, but in a list or a text field it leaves that first.
+    /// </summary>
+    /// <param name="typing">For a dialog that begins in its text field: Esc closes it from there too.</param>
+    public static bool BeginModal(string title, float width, bool typing = false)
     {
         if (!ImGui.IsPopupOpen(title)) ImGui.OpenPopup(title);
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.GetCenter(), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y - 20));
         bool open = true;
-        return ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings);
+        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings)) return false;
+        bool list = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId);
+        if (list || (ImGui.GetIO().WantTextInput && !typing) || !ImGui.IsKeyPressed(ImGuiKey.Escape, false)) return true;
+        ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+        return false;
     }
 
     /// <summary>A label in the left column of a form, with the control beside it as wide as there is room.</summary>
@@ -152,6 +177,7 @@ public static class Ui
         bool changed = false;
         if (ImGui.BeginCombo("##" + id, shown))
         {
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false)) ImGui.CloseCurrentPopup();
             foreach (var (choice, text) in choices)
             {
                 bool selected = EqualityComparer<T>.Default.Equals(choice, value);

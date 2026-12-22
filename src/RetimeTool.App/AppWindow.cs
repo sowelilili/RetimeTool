@@ -2,7 +2,6 @@ using System.Numerics;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
-using OpenTK.Windowing.Common.Input;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using RetimeTool.App.Panels;
@@ -27,6 +26,10 @@ public sealed class AppWindow : GameWindow
     {
         _state = state;
         _headless = headless;
+        unsafe
+        {
+            WindowIcons.Apply(GLFW.GetWin32Window(WindowPtr));
+        }
     }
 
     /// <summary>Set when a frame threw, so the caller can report a non-zero exit code.</summary>
@@ -34,17 +37,21 @@ public sealed class AppWindow : GameWindow
 
     private static NativeWindowSettings WindowSettings(AppSettings settings, HeadlessRun headless)
     {
+        var monitors = MonitorAreas();
         var (width, height, x, y) = WindowGeometry.Restore(
-            settings.WindowWidth, settings.WindowHeight, settings.WindowX, settings.WindowY, MonitorAreas());
+            settings.WindowWidth, settings.WindowHeight, settings.WindowX, settings.WindowY, monitors);
+        var (leastWidth, leastHeight) = WindowGeometry.Minimum(WindowGeometry.HomeMonitor(settings.WindowX, settings.WindowY, monitors));
+
+        // A run nobody sits in front of is the same on every display.
+        if (headless.IsHeadless) (leastWidth, leastHeight) = (WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight);
         if (headless.Size is { } size) (width, height) = size;
 
         return new NativeWindowSettings
         {
             ClientSize = new OpenTK.Mathematics.Vector2i(width, height),
             Location = x is { } left && y is { } top ? new OpenTK.Mathematics.Vector2i(left, top) : null,
-            MinimumClientSize = new OpenTK.Mathematics.Vector2i(WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight),
-            Title = "Retime Tool",
-            Icon = MakeIcon(),
+            MinimumClientSize = new OpenTK.Mathematics.Vector2i(leastWidth, leastHeight),
+            Title = AppVersion.Name,
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core,
             Flags = ContextFlags.ForwardCompatible,
@@ -54,29 +61,6 @@ public sealed class AppWindow : GameWindow
             // A run nobody is watching does not take the keyboard from whoever is at the machine.
             StartFocused = !headless.IsHeadless,
         };
-    }
-
-    /// <summary>Four cells in the lanes' colours, the last one finished.</summary>
-    private static WindowIcon MakeIcon()
-    {
-        const int size = 32;
-        var pixels = new byte[size * size * 4];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                bool line = x is 0 or 15 or 16 or 31 || y is < 5 or 15 or 16 or > 26;
-                int lane = (x > 15 ? 1 : 0) + (y > 15 ? 2 : 0);
-                int rgb = line ? 0x1B1D24 : lane == 3 ? 0x000000 : Core.Model.Lane.DefaultColour(lane);
-                int at = (y * size + x) * 4;
-                pixels[at] = (byte)(rgb >> 16);
-                pixels[at + 1] = (byte)(rgb >> 8);
-                pixels[at + 2] = (byte)rgb;
-                pixels[at + 3] = y is < 3 or > 28 ? (byte)0 : (byte)255;
-            }
-        }
-
-        return new WindowIcon(new OpenTK.Windowing.Common.Input.Image(size, size, pixels));
     }
 
     /// <summary>The desktop's monitors, primary first, as their work areas.</summary>
@@ -102,7 +86,7 @@ public sealed class AppWindow : GameWindow
             var box = monitor.WorkArea;
             if (box.Size.X <= 0 || box.Size.Y <= 0) box = monitor.ClientArea;
             if (box.Size.X <= 0 || box.Size.Y <= 0) return;
-            var area = new WindowGeometry.Area(box.Min.X, box.Min.Y, box.Size.X, box.Size.Y);
+            var area = new WindowGeometry.Area(box.Min.X, box.Min.Y, box.Size.X, box.Size.Y, UiScale.For(monitor.HorizontalScale, box.Size.X, box.Size.Y));
             if (!areas.Contains(area)) areas.Add(area);
         }
     }
@@ -110,7 +94,7 @@ public sealed class AppWindow : GameWindow
     protected override void OnLoad()
     {
         base.OnLoad();
-        _controller = new ImGuiController(this) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
+        _controller = new ImGuiController(this, _headless.IsHeadless ? _headless.Scale : null) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
         GL.ClearColor(0.94f, 0.94f, 0.95f, 1f);
         _state.Wake = Wake;
     }
@@ -202,7 +186,7 @@ public sealed class AppWindow : GameWindow
         string[] files = args.FileNames;
 
         // GLFW moves the cursor to the place of the drop before it tells of it.
-        var mouse = new Vector2(MouseState.X, MouseState.Y);
+        var mouse = new Vector2(MouseState.X, MouseState.Y) / (_controller?.Scale ?? 1);
         _state.Post(() => _state.Drop(files, _panel.LaneAt(mouse)));
         Focus();
     }
@@ -218,20 +202,27 @@ public sealed class AppWindow : GameWindow
         else if (args.Time < 0.002) Thread.Sleep(2);
 
         _elapsed += args.Time;
-        bool last = _headless.IsHeadless && _headless.IsOver(_state, _elapsed);
+        bool last = false;
 
         // Made-up input goes by frames, and so does everything it meets: a slow machine must not turn
         // a tap into a held key, or let a message run out before it is read.
         double time = _headless.Script is null ? args.Time : 1 / 60.0;
         try
         {
+            last = _headless.IsHeadless && _headless.IsOver(_elapsed);
             long begun = System.Diagnostics.Stopwatch.GetTimestamp();
             _headless.EachFrame?.Invoke(_state);
             _state.Tick(time);
             _headless.Tick(_state, _elapsed);
 
             // After a rest the time since the last frame is no measure of how long the mouse has been still.
+            float before = controller.Scale;
             controller.Update((float)Math.Min(time, 0.05));
+            if (controller.Scale != before && !_headless.IsHeadless)
+            {
+                MinimumSize = new OpenTK.Mathematics.Vector2i(UiScale.Pixels(WindowGeometry.MinimumWidth, controller.Scale), UiScale.Pixels(WindowGeometry.MinimumHeight, controller.Scale));
+            }
+
             DrawUi();
 
             GL.Viewport(0, 0, FramebufferSize.X, FramebufferSize.Y);
@@ -249,7 +240,7 @@ public sealed class AppWindow : GameWindow
             return;
         }
 
-        string title = $"{_state.Title}{(_state.Session.IsDirty ? "*" : string.Empty)} - Retime Tool";
+        string title = $"{_state.Title}{(_state.Session.IsDirty ? "*" : string.Empty)} - {AppVersion.Name}";
         if (Title != title) Title = title;
         if (last) Close();
         else RestUntilNeeded();
@@ -275,7 +266,9 @@ public sealed class AppWindow : GameWindow
     {
         if (_state.Notices.Count == 0) return;
         var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize - new Vector2(16, 16), ImGuiCond.Always, Vector2.One);
+
+        // Over the picture: below the toolbar and the names, and clear of the buttons they are about.
+        ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(viewport.WorkSize.X / 2, 82), ImGuiCond.Always, new Vector2(0.5f, 0));
         ImGui.SetNextWindowBgAlpha(0.95f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
                                        | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav

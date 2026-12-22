@@ -181,6 +181,17 @@ public sealed class AppState : IDisposable
     /// <summary>Lanes that show something, in order: these are the cells of the grid.</summary>
     public IEnumerable<LaneView> Used => Lanes.Where(l => l.IsUsed);
 
+    /// <summary>
+    /// The number a panel goes by, in menus and on the keyboard: its place among those with a video,
+    /// as they stand on the screen, and after them the empty ones.
+    /// </summary>
+    public int NumberOf(int lane)
+    {
+        bool used = Lanes[lane].IsUsed;
+        int before = Lanes.Take(lane).Count(l => l.IsUsed == used);
+        return 1 + before + (used ? 0 : Used.Count());
+    }
+
     public LaneView? FirstEmpty => Lanes.FirstOrDefault(l => !l.IsUsed);
 
     /// <summary>Asks "replace or append" about files dropped on a lane that has some; set by a drop, cleared by the dialog.</summary>
@@ -201,8 +212,8 @@ public sealed class AppState : IDisposable
         if (plan.Left.Count > 0)
         {
             Toast(NoticeKind.Warning, plan.Left.All(DropPlan.IsVideo)
-                ? $"Four videos is all the room there is: left out {string.Join(", ", plan.Left.Select(Path.GetFileName))}"
-                : $"Not a video or a project: {string.Join(", ", plan.Left.Where(f => !DropPlan.IsVideo(f)).Select(Path.GetFileName))}");
+                ? $"Only four videos fit. Left out: {string.Join(", ", plan.Left.Select(Path.GetFileName))}"
+                : $"Not a video or project: {string.Join(", ", plan.Left.Where(f => !DropPlan.IsVideo(f)).Select(Path.GetFileName))}");
         }
     }
 
@@ -226,7 +237,7 @@ public sealed class AppState : IDisposable
             view.Opening.RemoveAt(0);
             if (entry.Source is not { } source)
             {
-                Toast(NoticeKind.Error, entry.Error ?? "The file could not be opened");
+                Toast(NoticeKind.Error, entry.Error ?? "Couldn't open this file");
                 continue;
             }
 
@@ -259,8 +270,8 @@ public sealed class AppState : IDisposable
                 if (adopted == part) continue;
                 Session.Apply(i, LaneEdits.WithPart(Session[i], p, adopted ?? source.NewPart()));
                 Toast(NoticeKind.Warning, adopted is null
-                    ? $"{source.Name} is not the file the cuts were made on, and they do not fit it; they were reset"
-                    : $"{source.Name} has changed since the cuts were made; check them");
+                    ? $"{source.Name} isn't the video you made the cuts on. Start, end and cuts were reset."
+                    : $"{source.Name} has changed since you made the cuts. Check start, end and cuts.");
             }
         }
     }
@@ -286,14 +297,14 @@ public sealed class AppState : IDisposable
                     }
                     else
                     {
-                        Toast(NoticeKind.Error, $"The cuts do not fit into {source.Name}: it is a different video");
+                        Toast(NoticeKind.Error, $"The cuts don't fit {source.Name}. It's a different video.");
                     }
                 }
 
                 Session.Apply(i, lane);
             }
 
-            if (changed > 0) Toast(NoticeKind.Success, $"Found: {source.Name}");
+            if (changed > 0) Toast(NoticeKind.Success, $"Found {source.Name}");
         });
     }
 
@@ -325,14 +336,14 @@ public sealed class AppState : IDisposable
     // ------------------------------------------------------------------ one stretch, one panel
 
     /// <summary>Why a stretch cannot go to a panel of its own, or null when it can.</summary>
-    public string? NoPanel => FirstEmpty is null ? "All four panels have a video: remove one to make room" : null;
+    public string? NoPanel => FirstEmpty is null ? "All four panels are in use. Remove a video first." : null;
 
     /// <summary>Puts the marked range of a lane into the first empty panel, and takes it out of the lane or leaves it there.</summary>
     public void SendSelection(LaneView view, bool move)
     {
         if (view.Timeline is not { } timeline || view.Selection is not { } range)
         {
-            Toast(NoticeKind.Info, "Mark a range first: Shift+drag on the timeline, or A and B at the playhead");
+            Toast(NoticeKind.Info, "Select something first: Shift+drag on the timeline, or use A and B");
             return;
         }
 
@@ -344,7 +355,7 @@ public sealed class AppState : IDisposable
 
         if (RangeEdits.Cut(timeline, view.Lane, range.From, range.Until) is not { } rest)
         {
-            Toast(NoticeKind.Warning, "That is all this lane shows, so nothing would be left of it. Copy it to a new panel instead.");
+            Toast(NoticeKind.Warning, "That's the whole run, so nothing would be left here. Copy it to a new panel instead.");
             return;
         }
 
@@ -464,7 +475,7 @@ public sealed class AppState : IDisposable
     }
 
     public void SaveAs(Action? then = null) => Ask(
-        FileDialog.SaveAsync("Save the project", FileDialog.Projects, Settings.LastProjectFolder, (ProjectPath is null ? SuggestedName : Title) + ".retime", ProjectFile.Extension),
+        FileDialog.SaveAsync("Save project", FileDialog.Projects, Settings.LastProjectFolder, (ProjectPath is null ? SuggestedName : Title) + ".retime", ProjectFile.Extension),
         files => SaveTo(files[0], then));
 
     private void SaveTo(string path, Action? then)
@@ -480,7 +491,7 @@ public sealed class AppState : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Toast(NoticeKind.Error, $"The project could not be saved: {ex.Message}");
+            Toast(NoticeKind.Error, $"Couldn't save the project: {ex.Message}");
         }
     }
 
@@ -505,7 +516,7 @@ public sealed class AppState : IDisposable
         });
 
     public void OpenProjectDialog() => Unsaved(() => Ask(
-        FileDialog.OpenAsync("Open a project", FileDialog.Projects, Settings.LastProjectFolder, several: false), files => OpenProject(files[0])));
+        FileDialog.OpenAsync("Open project", FileDialog.Projects, Settings.LastProjectFolder, several: false), files => OpenProject(files[0])));
 
     // ------------------------------------------------------------------ the session
 
@@ -521,7 +532,7 @@ public sealed class AppState : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Toast(NoticeKind.Warning, $"The session could not be autosaved: {ex.Message}");
+            Toast(NoticeKind.Warning, $"Autosave failed: {ex.Message}");
         }
     }
 
@@ -543,7 +554,7 @@ public sealed class AppState : IDisposable
         }
         catch (ProjectFileException ex)
         {
-            Toast(NoticeKind.Warning, $"The last session could not be restored: {ex.Message}");
+            Toast(NoticeKind.Warning, $"Couldn't restore your last session: {ex.Message}");
         }
     }
 
@@ -563,7 +574,7 @@ public sealed class AppState : IDisposable
         {
             InstallProgress = null;
             Settings.YtDlpPath = string.Empty;
-            Toast(NoticeKind.Success, $"yt-dlp is ready: {path}");
+            Toast(NoticeKind.Success, "yt-dlp is ready");
         }, ex =>
         {
             InstallProgress = null;
@@ -575,7 +586,7 @@ public sealed class AppState : IDisposable
     {
         if (FindYtDlp() is not { } ytDlp)
         {
-            Toast(NoticeKind.Error, "yt-dlp was not found");
+            Toast(NoticeKind.Error, "yt-dlp not found");
             return;
         }
 
@@ -602,10 +613,10 @@ public sealed class AppState : IDisposable
     {
         get
         {
-            if (Session.Project.IsEmpty) return "Load a video first";
+            if (Session.Project.IsEmpty) return "Open a video first";
             foreach (var view in Lanes)
             {
-                if (!view.Lane.IsEmpty && view.Timing is null) return $"{RenderPlan.Name(view.Lane, view.Index)} is not open";
+                if (!view.Lane.IsEmpty && view.Timing is null) return $"{RenderPlan.Name(view.Lane, view.Index)} isn't ready. Its file is missing or still opening.";
             }
 
             return null;
@@ -615,7 +626,7 @@ public sealed class AppState : IDisposable
     public RenderPlan? Plan(ExportSettings? settings = null)
     {
         if (NotReady is not null) return null;
-        return RenderPlan.Create(settings is null ? Session.Project : Session.Project with { Export = settings }, Library.Open);
+        return RenderPlan.Create(settings is null ? Session.Project : Session.Project with { Export = settings }, Library.Open, Settings.Decimals);
     }
 
     /// <summary>The shape of a lane's cell in the export, for the crop frame.</summary>
@@ -633,13 +644,27 @@ public sealed class AppState : IDisposable
         // leaves the machine room to keep up.
         if (Plan(Session.Project.Export with { Height = 720 }) is not { } plan)
         {
-            Toast(NoticeKind.Warning, NotReady ?? "The comparison is not ready");
+            Toast(NoticeKind.Warning, NotReady ?? "The comparison isn't ready yet");
             return;
         }
 
         CloseComparison();
         foreach (var lane in Lanes) lane.Rest();
         Comparison = new ComparisonPlayer(plan, DecodeMode, sound: !Silent, Decoders, Wake);
+    }
+
+    /// <summary>Changes the decimals of every time in the app; an open comparison goes on where it was.</summary>
+    public void SetDecimals(int decimals)
+    {
+        if (decimals == Settings.Decimals) return;
+        Settings.Decimals = decimals;
+        if (Settings.Save(DataFolder) is { } error) Toast(NoticeKind.Error, $"Couldn't save the settings: {error}");
+        if (Comparison is not { } old) return;
+        long at = old.Position;
+        bool playing = old.IsPlaying;
+        OpenComparison();
+        Comparison?.Seek(at);
+        if (playing) Comparison?.Play();
     }
 
     public void CloseComparison()
@@ -665,7 +690,7 @@ public sealed class AppState : IDisposable
         if (Export is { IsRunning: true } || Plan() is not { } plan) return;
         if (Encoders.FindFfmpeg(Settings.FfmpegPath) is not { } ffmpeg)
         {
-            Toast(NoticeKind.Error, "ffmpeg was not found; name it in Settings");
+            Toast(NoticeKind.Error, "ffmpeg.exe not found. Set its path in Settings.");
             return;
         }
 
