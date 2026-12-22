@@ -261,7 +261,7 @@ public static class ExportDialog
 
             string time = plan.FinalText(i);
             var width = ImGui.CalcTextSize(time);
-            draw.AddText(corner + (cell - width) / 2, Ui.Pack(plan.Settings.HighlightWinner && plan.Lanes.Count > 1 && plan.IsFastest(i) ? 0x7EE08C : 0xFFFFFF), time);
+            draw.AddText(corner + (cell - width) / 2, Ui.Pack(plan.Settings.HighlightWinner && plan.Lanes.Count > 1 && plan.IsFastest(i) ? 0x00CC36 : 0xFFFFFF), time);
             if (plan.Settings.Labels) Plate(plan.Settings.LabelCorner, lane.Colour, 0.42f, 0);
             if (plan.Settings.Timer) Plate(plan.Settings.TimerCorner, 0xFFFFFF, 0.3f, plan.Settings.Labels && plan.Settings.TimerCorner == plan.Settings.LabelCorner ? 1 : 0);
 

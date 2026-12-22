@@ -101,7 +101,9 @@ public sealed class TextPainter : IDisposable
     private readonly Dictionary<int, SKTypeface> _others = [];
 
     public static readonly SKColor White = new(0xFF, 0xFF, 0xFF);
-    public static readonly SKColor Winner = new(0x7E, 0xE0, 0x8C);
+
+    /// <summary>LiveSplit's own colour for time gained.</summary>
+    public static readonly SKColor Winner = new(0x00, 0xCC, 0x36);
 
     /// <summary>LiveSplit's own colour for time lost.</summary>
     public static readonly SKColor Behind = new(0xCC, 0x12, 0x00);

@@ -254,6 +254,36 @@ public sealed class ExportTests(SharedMedia shared, ITestOutputHelper output) : 
         Assert.InRange(luma, 60, 68);
     }
 
+    [Fact]
+    public unsafe void The_fastest_time_has_the_colour_LiveSplit_gives_to_time_gained()
+    {
+        var project = Grid.Project(Grid.Settings with { Height = 720, Labels = false },
+            Grid.Lane("a", new Grid.Cut(media.H264At60, 0, 20)), Grid.Lane("b", new Grid.Cut(media.H264At60, 0, 50)));
+        var plan = RenderPlan.Create(project, Grid.Open);
+        using var renderer = new GridRenderer(plan, DecodeMode.SoftwareOnly, plan.SlowestEnd);
+        using var canvas = new Canvas(plan.Layout.Width, plan.Layout.Height);
+        Assert.True(renderer.Next(canvas));
+
+        // 00CC36 in BT.709 is Y 145, Cb 83, Cr 44.
+        int least = 255, luma = 0, blue = 0;
+        var cell = plan.Layout.Cells[0];
+        for (int y = cell.Y / 2; y < cell.Bottom / 2; y++)
+        {
+            for (int x = cell.X / 2; x < cell.Right / 2; x++)
+            {
+                int red = canvas.Plane(2)[y * canvas.StrideOf(2) + x];
+                if (red >= least) continue;
+                least = red;
+                luma = canvas.Y[2 * y * canvas.Width + 2 * x];
+                blue = canvas.Plane(1)[y * canvas.StrideOf(1) + x];
+            }
+        }
+
+        Assert.InRange(least, 42, 46);
+        Assert.InRange(blue, 81, 85);
+        Assert.InRange(luma, 141, 149);
+    }
+
     [Theory]
     [InlineData("O'Neil: 100% \"best\" \\ run, [a];b=c")]
     [InlineData("日本語 Ünïcødé Ратчет 🏁 %{pts} \\N")]
