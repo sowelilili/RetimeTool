@@ -22,7 +22,7 @@ if (-not $Results) { $Results = Join-Path $Repository 'TestResults' }
 if ($Ffmpeg) { $env:PATH = "$((Resolve-Path $Ffmpeg).Path);$env:PATH" }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'The tests need ffmpeg.exe on the PATH' }
 
-$app = Join-Path $Repository 'src\RetimeTool.App\bin\Release\net8.0\win-x64\RetimeTool.exe'
+$app = Join-Path $Repository 'src\RetimeTool.App\bin\Release\net10.0\win-x64\RetimeTool.exe'
 if (-not (Test-Path $app)) { throw 'Build first: dotnet build -c Release' }
 
 if ($Mesa) {

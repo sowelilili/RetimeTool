@@ -1,7 +1,6 @@
 # Building Retime Tool
 
-Windows, 64-bit, with the .NET 10 SDK, or a .NET 9 SDK from 9.0.200 on. The program itself runs on .NET 8,
-and so do the tests, which need that runtime installed.
+Windows, 64-bit, with the .NET 10 SDK.
 
     dotnet build -c Release
     dotnet run -c Release --project src/RetimeTool.App

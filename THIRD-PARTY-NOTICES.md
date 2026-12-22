@@ -37,7 +37,7 @@ are in `licenses`.
 
 ## .NET
 
-`RetimeTool.exe` contains the .NET 8 runtime, Copyright (c) .NET Foundation and Contributors. The exact
+`RetimeTool.exe` contains the .NET 10 runtime, Copyright (c) .NET Foundation and Contributors. The exact
 version and its source are in `licenses/dotnet-runtime-VERSION.txt`, its licence (MIT) and notices
 beside that. Microsoft's own build of the runtime for Windows, which is what is included, is under the
 .NET Library License: https://dotnet.microsoft.com/dotnet_library_license.htm (Microsoft explains which

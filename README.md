@@ -5,11 +5,11 @@ timers. Videos that finish early go black and show their time.
 
 ## Running it
 
-Windows, 64-bit, with the .NET 8 SDK or a newer one:
+Windows, 64-bit, with the .NET 10 SDK or a newer one:
 
     dotnet run -c Release --project src/RetimeTool.App
 
-After a build the program is `src\RetimeTool.App\bin\Release\net8.0\win-x64\RetimeTool.exe`.
+After a build the program is `src\RetimeTool.App\bin\Release\net10.0\win-x64\RetimeTool.exe`.
 Exporting needs `ffmpeg.exe` on the PATH, beside the program, or named in Settings. Importing links
 needs `yt-dlp.exe`; if there is none, the app offers to download the official one and checks it
 against its published checksum.
