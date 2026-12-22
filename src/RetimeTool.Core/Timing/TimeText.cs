@@ -8,32 +8,44 @@ namespace RetimeTool.Core.Timing;
 /// </summary>
 public static class TimeText
 {
+    /// <summary>How many decimals times have until somebody chooses otherwise, as in LiveSplit.</summary>
+    public const int UsualDecimals = 2;
+
+    /// <summary>The choices for the times on the screen; a copied retime always has <see cref="FullDecimals"/>.</summary>
+    public const int FewestDecimals = 1, FullDecimals = 3;
+
     /// <summary>"53.200", "1:23.456", "1:02:03.456".</summary>
-    public static string Format(Rational seconds, int decimals = 3)
+    public static string Format(Rational seconds, int decimals = FullDecimals)
     {
-        if (decimals is < 0 or > 6) throw new ArgumentOutOfRangeException(nameof(decimals));
+        long scale = Scale(decimals);
 
         bool negative = seconds < Rational.Zero;
         if (negative) seconds = -seconds;
-
-        long scale = 1;
-        for (int i = 0; i < decimals; i++) scale *= 10;
 
         return FormatUnits((seconds * scale).Floor(), scale, decimals, negative);
     }
 
     /// <summary>
     /// The gap between two finished times as a viewer would work it out from the two times on the
-    /// screen: the difference of the truncated values, so that "53.200" and "+0.900" always add up
-    /// to the "54.100" beside them.
+    /// screen: the difference of the values as they are cut off there, so that "53.20" and "+0.90"
+    /// always add up to the "54.10" beside them.
     /// </summary>
-    public static string FormatGap(Rational time, Rational fastest)
+    public static string FormatGap(Rational time, Rational fastest, int decimals = FullDecimals)
     {
-        long gap = Milliseconds(time) - Milliseconds(fastest);
-        return (gap < 0 ? "-" : "+") + FormatUnits(Math.Abs(gap), 1000, 3, negative: false);
+        long gap = Units(time, decimals) - Units(fastest, decimals);
+        return (gap < 0 ? "-" : "+") + FormatUnits(Math.Abs(gap), Scale(decimals), decimals, negative: false);
     }
 
-    public static long Milliseconds(Rational seconds) => (seconds * 1000).Floor();
+    /// <summary>A time as a whole number of its last shown digit: 53.1999 s is 5319 with two decimals.</summary>
+    public static long Units(Rational seconds, int decimals) => (seconds * Scale(decimals)).Floor();
+
+    private static long Scale(int decimals)
+    {
+        if (decimals is < 0 or > 6) throw new ArgumentOutOfRangeException(nameof(decimals));
+        long scale = 1;
+        for (int i = 0; i < decimals; i++) scale *= 10;
+        return scale;
+    }
 
     /// <summary>A rate the way people say it: "60", "59.94", "23.976".</summary>
     public static string Rate(Rational fps)

@@ -76,6 +76,11 @@ public sealed class LaneView(AppState state) : IDisposable
 
     public LaneDownload? Download { get; set; }
 
+    /// <summary>What the row of buttons showed when it was last drawn, and the room it left at its end.</summary>
+    public ButtonRow Buttons { get; set; }
+
+    public float ButtonRoom { get; set; }
+
     /// <summary>True when the lane has a video or one is on its way.</summary>
     public bool IsUsed => !Lane.IsEmpty || Download is not null || Opening.Count > 0;
 
@@ -286,7 +291,7 @@ public sealed class LaneView(AppState state) : IDisposable
     public void SetStart(int place)
     {
         if (Timeline?.Locate(place) is not { } at) return;
-        Edit(at.Piece.Part, LaneEdits.SetStart(Lane.Parts[at.Piece.Part], at.Piece.Source.PtsOf(at.Frame)), "The end of the video cannot be the start");
+        Edit(at.Piece.Part, LaneEdits.SetStart(Lane.Parts[at.Piece.Part], at.Piece.Source.PtsOf(at.Frame)), "The start can't be at the end of the video");
     }
 
     /// <summary>The frame at the playhead becomes the end instant of its file.</summary>
@@ -295,7 +300,7 @@ public sealed class LaneView(AppState state) : IDisposable
     public void SetEnd(int place)
     {
         if (Timeline?.Locate(place) is not { } at) return;
-        Edit(at.Piece.Part, LaneEdits.SetEnd(Lane.Parts[at.Piece.Part], at.Piece.Source.PtsOf(at.Frame)), "The first frame cannot be the end");
+        Edit(at.Piece.Part, LaneEdits.SetEnd(Lane.Parts[at.Piece.Part], at.Piece.Source.PtsOf(at.Frame)), "The end can't be on the first frame");
     }
 
     public void Mark(bool end)
@@ -309,8 +314,8 @@ public sealed class LaneView(AppState state) : IDisposable
         }
 
         int from = MarkFrom ?? Selection?.From ?? -1;
-        if (from < 0) state.Toast(NoticeKind.Info, "Mark where the cut begins first (A)");
-        else if (Place <= from) state.Toast(NoticeKind.Warning, "The end of the cut has to be after its beginning");
+        if (from < 0) state.Toast(NoticeKind.Info, "Press A on the first frame to cut, then B");
+        else if (Place <= from) state.Toast(NoticeKind.Warning, "B has to come after A");
         else Selection = (from, Place);
     }
 
@@ -331,13 +336,13 @@ public sealed class LaneView(AppState state) : IDisposable
     {
         if (Timeline is not { } timeline || Selection is not { } range)
         {
-            state.Toast(NoticeKind.Info, "Mark a range first: Shift+drag on the timeline, or A and B at the playhead");
+            state.Toast(NoticeKind.Info, "Select something first: Shift+drag on the timeline, or use A and B");
             return;
         }
 
         if (RangeEdits.Cut(timeline, Lane, range.From, range.Until) is not { } rest)
         {
-            state.Toast(NoticeKind.Warning, "That would cut away everything");
+            state.Toast(NoticeKind.Warning, "That would cut the whole run");
             return;
         }
 

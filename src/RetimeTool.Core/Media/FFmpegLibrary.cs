@@ -34,7 +34,7 @@ public static unsafe class FFmpegLibrary
             uint format = ffmpeg.avformat_version() >> 16;
             if (codec != 61 || format != 61)
             {
-                throw new MediaException($"The FFmpeg libraries beside the app are the wrong release (avcodec {codec}, avformat {format}; 61 and 61 wanted)");
+                throw new MediaException($"Wrong FFmpeg libraries in the app folder (avcodec {codec}, avformat {format}, needs 61 and 61)");
             }
 
             // Its running commentary goes to stderr by default, one line per odd packet.
@@ -44,7 +44,7 @@ public static unsafe class FFmpegLibrary
         }
         catch (Exception ex) when (ex is DllNotFoundException or NotSupportedException or EntryPointNotFoundException or BadImageFormatException)
         {
-            throw new MediaException($"The FFmpeg libraries could not be loaded from {folder}: {ex.Message}", ex);
+            throw new MediaException($"Couldn't load the FFmpeg libraries from {folder}: {ex.Message}", ex);
         }
     }
 

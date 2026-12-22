@@ -27,7 +27,7 @@ public static class CropView
 
     private static readonly (CropShape, string)[] Shapes =
     [
-        (CropShape.Free, "Free"), (CropShape.Cell, "Cell"), (CropShape.Wide, "16:9"), (CropShape.Classic, "4:3"), (CropShape.Square, "1:1"),
+        (CropShape.Free, "Free"), (CropShape.Cell, "Fill"), (CropShape.Wide, "16:9"), (CropShape.Classic, "4:3"), (CropShape.Square, "1:1"),
     ];
 
     private readonly record struct Grip(int X, int Y);
@@ -222,9 +222,20 @@ public static class CropView
 
     private static void DrawBar(AppState state, LaneView view, Vector2 at, float width, string measure)
     {
-        const float combo = 74, button = 52, gap = 6;
+        const float combo = 74, button = 52, gap = 6, margin = 12;
+        const string help = "Drag the box or its edges. Wheel: resize. Arrow keys: 1 pixel (Shift: 10).";
         float text = ImGui.CalcTextSize("0000 x 0000").X;
-        float x = at.X + (width - (text + 10 + combo + gap + button + gap + button)) / 2;
+        float controls = text + 10 + combo + gap + button + gap + button;
+        float x = at.X + (width - controls) / 2;
+
+        // The help stands to the left where there is room; the controls make way for it a little.
+        float words = ImGui.CalcTextSize(help).X;
+        if (width > words + controls + 4 * margin)
+        {
+            x = Math.Max(x, at.X + words + 3 * margin);
+            ImGui.GetWindowDrawList().AddText(new Vector2(at.X + margin, at.Y + 4), Ui.Pack(0x9AA0AC), help);
+        }
+
         ImGui.GetWindowDrawList().AddText(new Vector2(x, at.Y + 4), Ui.Pack(0xE8EAF0), measure);
 
         ImGui.SetCursorScreenPos(new Vector2(x + text + 10, at.Y));
@@ -240,7 +251,7 @@ public static class CropView
             }
         }
 
-        Ui.Tooltip("Shape of the box. Free is any; holding Shift while dragging a corner keeps the one it has. Cell fills the lane's place in the comparison.");
+        Ui.Tooltip("Shape of the crop box.\nFree: any shape. Hold Shift on a corner to keep the current one.\nFill: same shape as its spot in the comparison, so there are no black bars.");
         ImGui.SameLine(0, gap);
         if (ImGui.Button("Reset", new Vector2(button, 0)))
         {
@@ -248,9 +259,8 @@ public static class CropView
             state.Session.Apply(view.Index, view.Lane with { Crop = CropBox.Whole });
         }
 
-        Ui.Tooltip("The whole picture again");
         ImGui.SameLine(0, gap);
         if (Ui.MainButton("Done", new Vector2(button, 0))) view.Cropping = false;
-        Ui.Tooltip("Enter or Esc. Drag the corners, the sides or the inside of the box; the wheel makes it larger or smaller, the arrow keys move it by a pixel, with Shift by ten.");
+        Ui.Tooltip("Drag the box or its edges. The wheel resizes it, arrow keys move it by 1 pixel (Shift: 10).\nEnter or Esc when done.");
     }
 }

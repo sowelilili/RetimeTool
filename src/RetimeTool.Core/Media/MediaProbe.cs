@@ -23,7 +23,7 @@ public static unsafe class MediaProbe
     public static SourceInfo Open(string path, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
         FFmpegLibrary.EnsureLoaded();
-        if (!File.Exists(path)) throw new MediaException($"There is no file at {path}");
+        if (!File.Exists(path)) throw new MediaException($"File not found: {path}");
 
         bool tabled = IsWholeMp4(path);
         AVFormatContext* format = OpenBare(path);
@@ -32,7 +32,7 @@ public static unsafe class MediaProbe
             FFmpegLibrary.Check(ffmpeg.avformat_find_stream_info(format, null), $"Reading {Path.GetFileName(path)}");
 
             int video = ffmpeg.av_find_best_stream(format, AVMediaType.AVMEDIA_TYPE_VIDEO, -1, -1, null, 0);
-            if (video < 0) throw new MediaException($"{Path.GetFileName(path)} has no video in it");
+            if (video < 0) throw new MediaException($"{Path.GetFileName(path)} has no video");
             int audio = ffmpeg.av_find_best_stream(format, AVMediaType.AVMEDIA_TYPE_AUDIO, -1, video, null, 0);
 
             AVStream* stream = format->streams[video];
@@ -184,8 +184,8 @@ public static unsafe class MediaProbe
         // no time than a wrong one.
         if (unstamped > 2 + list.Count / 50)
         {
-            throw new MediaException("This file does not say when each frame is shown, so it cannot be timed to the frame. "
-                                     + "Converting it to MP4 first helps (AVI files with B-frames are the usual case).");
+            throw new MediaException("This file doesn't store when each frame is shown, so it cannot be timed to the frame. "
+                                     + "Convert it to MP4 first. This mostly happens with AVI files that use B-frames.");
         }
 
         // Packets come in decoding order; frames are shown in timestamp order.

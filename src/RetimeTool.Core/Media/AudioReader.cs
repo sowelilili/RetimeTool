@@ -42,7 +42,7 @@ public sealed unsafe class AudioReader : IDisposable
     public AudioReader(SourceInfo source)
     {
         FFmpegLibrary.EnsureLoaded();
-        if (!source.HasAudio) throw new MediaException($"{source.Name} has no sound");
+        if (!source.HasAudio) throw new MediaException($"{source.Name} has no audio");
         _source = source;
         try
         {
@@ -60,11 +60,11 @@ public sealed unsafe class AudioReader : IDisposable
             AVStream* stream = _format->streams[source.AudioStream];
             _tick = FFmpegLibrary.ToRational(stream->time_base).ToDouble();
             AVCodec* decoder = ffmpeg.avcodec_find_decoder(stream->codecpar->codec_id);
-            if (decoder is null) throw new MediaException($"{source.Name}: no decoder for its sound");
+            if (decoder is null) throw new MediaException($"Can't decode the audio in {source.Name}");
             _codec = ffmpeg.avcodec_alloc_context3(decoder);
-            FFmpegLibrary.Check(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), $"Opening the sound of {source.Name}");
+            FFmpegLibrary.Check(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), $"Opening the audio of {source.Name}");
             _codec->pkt_timebase = stream->time_base;
-            FFmpegLibrary.Check(ffmpeg.avcodec_open2(_codec, decoder, null), $"Opening the sound of {source.Name}");
+            FFmpegLibrary.Check(ffmpeg.avcodec_open2(_codec, decoder, null), $"Opening the audio of {source.Name}");
             _packet = ffmpeg.av_packet_alloc();
             _frame = ffmpeg.av_frame_alloc();
         }
@@ -175,10 +175,10 @@ public sealed unsafe class AudioReader : IDisposable
             fixed (SwrContext** resampler = &_resampler)
             {
                 FFmpegLibrary.Check(ffmpeg.swr_alloc_set_opts2(resampler, &stereo, AVSampleFormat.AV_SAMPLE_FMT_FLT, Rate,
-                    &_frame->ch_layout, (AVSampleFormat)_frame->format, _frame->sample_rate, 0, null), "Preparing the sound");
+                    &_frame->ch_layout, (AVSampleFormat)_frame->format, _frame->sample_rate, 0, null), "Preparing the audio");
             }
 
-            FFmpegLibrary.Check(ffmpeg.swr_init(_resampler), "Preparing the sound");
+            FFmpegLibrary.Check(ffmpeg.swr_init(_resampler), "Preparing the audio");
         }
 
         int room = ffmpeg.swr_get_out_samples(_resampler, _frame->nb_samples);

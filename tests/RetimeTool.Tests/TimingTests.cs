@@ -36,6 +36,11 @@ public sealed class TimingTests
     [InlineData(532, 10, 3, "53.200")]
     [InlineData(531999, 10000, 3, "53.199")]
     [InlineData(531999, 10000, 2, "53.19")]
+    [InlineData(531999, 10000, 1, "53.1")]
+    [InlineData(1192, 60, 1, "19.8")] // 19.8667
+    [InlineData(1192, 60, 2, "19.86")]
+    [InlineData(1192, 60, 3, "19.866")]
+    [InlineData(5999, 1000, 1, "5.9")]
     [InlineData(59999999, 1000000, 3, "59.999")]
     [InlineData(60, 1, 3, "1:00.000")]
     [InlineData(37230045, 10000, 3, "1:02:03.004")]
@@ -51,6 +56,28 @@ public sealed class TimingTests
         var slow = R(541002, 10000); // 54.1002, shown as 54.100
         Assert.Equal("+0.900", TimeText.FormatGap(slow, fast));
         Assert.Equal("+0.000", TimeText.FormatGap(fast, fast));
+
+        // 0.7 and 0.8667 are 0.1667 apart, but 0.86 and 0.70 are 0.16 and 0.8 and 0.7 are 0.1.
+        Assert.Equal(["+0.1", "+0.16", "+0.166"], Enumerable.Range(1, 3).Select(d => TimeText.FormatGap(R(52, 60), R(42, 60), d)));
+        Assert.Equal("+1:00.0", TimeText.FormatGap(R(1009, 10), R(409, 10), 1));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_time_less_its_gap_is_the_fastest_time_at_every_precision(int decimals)
+    {
+        for (int fast = 1; fast < 4000; fast += 37)
+        {
+            for (int more = 0; more < 300; more += 7)
+            {
+                var (a, b) = (new Rational(fast * 1001L, 60000), new Rational(fast + more, 50));
+                if (b < a) continue;
+                decimal Shown(string text) => decimal.Parse(text.Split(':')[^1], System.Globalization.CultureInfo.InvariantCulture) + (text.Contains(':') ? 60 * decimal.Parse(text.Split(':')[0]) : 0);
+                Assert.Equal(Shown(TimeText.Format(b, decimals)), Shown(TimeText.Format(a, decimals)) + Shown(TimeText.FormatGap(b, a, decimals)[1..]));
+            }
+        }
     }
 
     [Theory]

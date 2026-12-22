@@ -35,15 +35,20 @@ public sealed class AppWindow : GameWindow
 
     private static NativeWindowSettings WindowSettings(AppSettings settings, HeadlessRun headless)
     {
+        var monitors = MonitorAreas();
         var (width, height, x, y) = WindowGeometry.Restore(
-            settings.WindowWidth, settings.WindowHeight, settings.WindowX, settings.WindowY, MonitorAreas());
+            settings.WindowWidth, settings.WindowHeight, settings.WindowX, settings.WindowY, monitors);
+        var (leastWidth, leastHeight) = WindowGeometry.Minimum(WindowGeometry.HomeMonitor(settings.WindowX, settings.WindowY, monitors));
+
+        // A run nobody sits in front of is the same on every display.
+        if (headless.IsHeadless) (leastWidth, leastHeight) = (WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight);
         if (headless.Size is { } size) (width, height) = size;
 
         return new NativeWindowSettings
         {
             ClientSize = new OpenTK.Mathematics.Vector2i(width, height),
             Location = x is { } left && y is { } top ? new OpenTK.Mathematics.Vector2i(left, top) : null,
-            MinimumClientSize = new OpenTK.Mathematics.Vector2i(WindowGeometry.MinimumWidth, WindowGeometry.MinimumHeight),
+            MinimumClientSize = new OpenTK.Mathematics.Vector2i(leastWidth, leastHeight),
             Title = AppVersion.Name,
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core,
@@ -79,7 +84,7 @@ public sealed class AppWindow : GameWindow
             var box = monitor.WorkArea;
             if (box.Size.X <= 0 || box.Size.Y <= 0) box = monitor.ClientArea;
             if (box.Size.X <= 0 || box.Size.Y <= 0) return;
-            var area = new WindowGeometry.Area(box.Min.X, box.Min.Y, box.Size.X, box.Size.Y);
+            var area = new WindowGeometry.Area(box.Min.X, box.Min.Y, box.Size.X, box.Size.Y, UiScale.For(monitor.HorizontalScale, box.Size.X, box.Size.Y));
             if (!areas.Contains(area)) areas.Add(area);
         }
     }
@@ -87,7 +92,7 @@ public sealed class AppWindow : GameWindow
     protected override void OnLoad()
     {
         base.OnLoad();
-        _controller = new ImGuiController(this) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
+        _controller = new ImGuiController(this, _headless.IsHeadless ? _headless.Scale : null) { IgnoreInput = _headless.IsHeadless, Script = _headless.Script };
         GL.ClearColor(0.94f, 0.94f, 0.95f, 1f);
     }
 
@@ -97,7 +102,7 @@ public sealed class AppWindow : GameWindow
         string[] files = args.FileNames;
 
         // GLFW moves the cursor to the place of the drop before it tells of it.
-        var mouse = new Vector2(MouseState.X, MouseState.Y);
+        var mouse = new Vector2(MouseState.X, MouseState.Y) / (_controller?.Scale ?? 1);
         _state.Post(() => _state.Drop(files, _panel.LaneAt(mouse)));
         Focus();
     }
@@ -119,7 +124,13 @@ public sealed class AppWindow : GameWindow
             _state.Tick(args.Time);
             _headless.Tick(_state, _elapsed);
 
+            float before = controller.Scale;
             controller.Update((float)args.Time);
+            if (controller.Scale != before && !_headless.IsHeadless)
+            {
+                MinimumSize = new OpenTK.Mathematics.Vector2i(UiScale.Pixels(WindowGeometry.MinimumWidth, controller.Scale), UiScale.Pixels(WindowGeometry.MinimumHeight, controller.Scale));
+            }
+
             DrawUi();
 
             GL.Viewport(0, 0, FramebufferSize.X, FramebufferSize.Y);
@@ -161,7 +172,9 @@ public sealed class AppWindow : GameWindow
     {
         if (_state.Notices.Count == 0) return;
         var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize - new Vector2(16, 16), ImGuiCond.Always, Vector2.One);
+
+        // Over the picture: below the toolbar and the names, and clear of the buttons they are about.
+        ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(viewport.WorkSize.X / 2, 82), ImGuiCond.Always, new Vector2(0.5f, 0));
         ImGui.SetNextWindowBgAlpha(0.95f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
                                        | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav
